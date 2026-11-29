@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Billo – హోటల్ & టిఫిన్ సెంటర్ బిల్లింగ్ యాప్ | టోకెన్ ప్రింటింగ్, ఉధారి ఖాతా",
   description: "Billo తెలుగు: ఫోన్‌లోనే హోటల్, టిఫిన్ సెంటర్, ఫాస్ట్ ఫుడ్ బిల్లింగ్. బ్లూటూత్ ప్రింటర్‌లో టోకెన్ బిల్, ఉధారి ఖాతా, స్టాఫ్, రోజువారీ అమ్మకాలు. పూర్తిగా ఉచితం, సెటప్ కూడా ఉచితం.",
   alternates: { canonical: "/te", languages: { "en-IN": "/", "hi-IN": "/hi", "te-IN": "/te" } },
-  openGraph: { url: "/te", locale: "te_IN", images: ["/og-image.png"] },
+  openGraph: { url: "/te", locale: "te_IN", images: ["/og-billo.png"] },
 };
 
 const TE: LangContent = {

@@ -40,9 +40,9 @@ export const metadata: Metadata = {
     siteName: "Billo",
     title: "Billo – Billing software & mobile billing app | getbillo.in",
     description: SITE.description,
-    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Billo – restaurant billing app for India" }],
+    images: [{ url: "/og-billo.png", width: 1200, height: 630, alt: "Billo – restaurant billing app for India" }],
   },
-  twitter: { card: "summary_large_image", title: "Billo – Billing software & mobile billing app | getbillo.in", description: SITE.description, images: ["/og-image.png"] },
+  twitter: { card: "summary_large_image", title: "Billo – Billing software & mobile billing app | getbillo.in", description: SITE.description, images: ["/og-billo.png"] },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   formatDetection: { telephone: true, email: true },
   // Google Search Console "HTML tag" verification — set NEXT_PUBLIC_GOOGLE_VERIFICATION in Vercel.

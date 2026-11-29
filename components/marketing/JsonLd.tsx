@@ -38,7 +38,7 @@ export const softwareLd = () => ({
   operatingSystem: "Android, Windows, macOS, ChromeOS (web app)",
   description: SITE.description,
   url: SITE.url,
-  image: `${SITE.url}/og-image.png`,
+  image: `${SITE.url}/og-billo.png`,
   publisher: { "@id": `${SITE.url}/#org` },
   // Billo is free to use, with free setup.
   offers: [

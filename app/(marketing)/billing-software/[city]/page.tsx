@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
     description,
     keywords: [`free billing software ${c.name}`, `billing machine in ${c.name}`, `restaurant billing software ${c.name}`, `billing software ${c.name}`, `POS ${c.name}`, `tiffin billing app ${c.name}`, `billing machine ${c.name}`],
     alternates: { canonical: `/billing-software/${c.slug}` },
-    openGraph: { url: `/billing-software/${c.slug}`, title, description, images: ["/og-image.png"] },
+    openGraph: { url: `/billing-software/${c.slug}`, title, description, images: ["/og-billo.png"] },
   };
 }
 

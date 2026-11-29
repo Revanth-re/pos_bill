@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "Billo हिंदी: फोन से ही होटल, रेस्टोरेंट, टिफिन सेंटर और फास्ट फूड की बिलिंग। ब्लूटूथ प्रिंटर पर टोकन बिल, उधारी खाता, स्टाफ और रोज़ की बिक्री। बिलकुल मुफ़्त, सेटअप भी मुफ़्त।",
   keywords: ["होटल बिलिंग ऐप", "रेस्टोरेंट बिलिंग सॉफ्टवेयर", "बिलिंग मशीन", "उधारी खाता ऐप", "Billo"],
   alternates: { canonical: "/hi", languages: { "en-IN": "/", "hi-IN": "/hi", "te-IN": "/te" } },
-  openGraph: { url: "/hi", locale: "hi_IN", images: ["/og-image.png"] },
+  openGraph: { url: "/hi", locale: "hi_IN", images: ["/og-billo.png"] },
 };
 
 const HI: LangContent = {

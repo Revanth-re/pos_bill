@@ -3,6 +3,7 @@ import { ArrowRight, MessageCircle, Check, ShieldCheck, Languages, Smartphone } 
 import { PhoneMock, FeatureGrid, Pricing, Faq, CtaBand, SectionHead } from "@/components/marketing/Sections";
 import { JsonLd, faqLd } from "@/components/marketing/JsonLd";
 import { InstallButton } from "@/components/marketing/InstallButton";
+import { AppScreens } from "@/components/marketing/AppScreens";
 import { USE_CASES, CITIES, SITE, whatsapp } from "@/lib/marketing/site";
 import { GUIDES } from "@/lib/marketing/guides";
 
@@ -68,6 +69,12 @@ export default function Home() {
             </Link>
           ))}
         </div>
+      </section>
+
+      {/* REAL APP SCREENS */}
+      <section className="container-x pt-20">
+        <SectionHead eyebrow="See Billo in action" title="This is the app your staff will use." text="Real Billo screens — billing, bill printing, today's sales and your menu. All free." />
+        <AppScreens />
       </section>
 
       {/* WORKFLOW */}

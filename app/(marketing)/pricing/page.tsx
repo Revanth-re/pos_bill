@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: "Billo is Free – Free Billing App + Free Setup at Your Shop",
   description: "Billo is a free billing app for Indian shops and restaurants. Free setup of your printer and app at your counter, free live demo, free support. No card, no hidden charges.",
   alternates: { canonical: "/pricing" },
-  openGraph: { url: "/pricing", title: "Billo is free – free app + free setup", images: ["/og-image.png"] },
+  openGraph: { url: "/pricing", title: "Billo is free – free app + free setup", images: ["/og-billo.png"] },
 };
 
 const PRICE_FAQ = [

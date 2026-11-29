@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: "All Features Free – Token Printing, Udhaari, GST Bills & Reports | Billo",
   description: "Every Billo feature is free:  3-second billing, token printing on Bluetooth thermal printers, udhaari khata, tiffin plans, bill reprint/refund, staff roles, cashier shifts, GST bills and owner dashboard.",
   alternates: { canonical: "/features" },
-  openGraph: { url: "/features", images: ["/og-image.png"] },
+  openGraph: { url: "/features", images: ["/og-billo.png"] },
 };
 
 const GROUPS = [

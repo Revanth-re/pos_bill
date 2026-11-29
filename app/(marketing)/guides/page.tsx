@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: "Billing Guides for Restaurants & Shops – Free Tips | Billo",
   description: "Free guides on billing software, mini billing machines, Bluetooth bill printing, GST bills, token systems and udhaari khata for Indian restaurants and shops.",
   alternates: { canonical: "/guides" },
-  openGraph: { url: "/guides", title: "Billing Guides for Restaurants & Shops | Billo", images: ["/og-image.png"] },
+  openGraph: { url: "/guides", title: "Billing Guides for Restaurants & Shops | Billo", images: ["/og-billo.png"] },
 };
 
 export default function GuidesIndex() {
