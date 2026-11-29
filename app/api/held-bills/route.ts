@@ -36,6 +36,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid hold-bill payload" }, { status: 400 });
     }
 
+    // Same hold sent twice (double tap / network retry)? Return the one already saved.
+    if (parsed.data.clientHoldId) {
+      const existing = await prisma.heldBill.findFirst({
+        where: { businessId: session.businessId, cartJson: { path: ["clientHoldId"], equals: parsed.data.clientHoldId } },
+      });
+      if (existing) return NextResponse.json({ heldBill: existing, duplicate: true });
+    }
+
     const heldBill = await prisma.heldBill.create({
       data: {
         businessId: session.businessId,

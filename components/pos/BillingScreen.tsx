@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { PauseCircle, Printer, Save } from "lucide-react";
 import { CategoryTabs, TOP_TAB } from "./CategoryTabs";
 import { TopItemsGrid } from "./TopItemsGrid";
@@ -54,6 +54,8 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   }, []);
   const [query, setQuery] = useState("");
   const [cartOpenMobile, setCartOpenMobile] = useState(false);
+  // Blocks a second Hold while one is still saving (the double/triple-save bug).
+  const holdingRef = useRef(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
@@ -407,25 +409,51 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     </div>
   );
 
+  /**
+   * Hold = instant: the cart clears and "Bill held" shows at once, the save happens in the background.
+   * One hold at a time (extra taps are ignored) + a hold id the server de-duplicates → never 2–3 copies.
+   * If saving fails, the cart comes back so nothing is lost.
+   */
   async function holdCurrentBill() {
+    if (holdingRef.current) return;
     const { lines, orderType, billDiscount, customerId, clear } = useCartStore.getState();
     if (lines.length === 0) return;
-    await fetch("/api/held-bills", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        orderType,
-        billDiscount,
-        customerId,
-        items: lines.map((l) => ({
-          productId: l.product.id,
-          quantity: l.quantity,
-          discount: l.discount,
-        })),
-      }),
-    });
+    holdingRef.current = true;
+    const snapshot = useCartStore.getState();
+    const payload = {
+      clientHoldId: (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`),
+      orderType,
+      billDiscount: billDiscount ?? undefined,
+      customerId: customerId ?? undefined,
+      items: lines.map((l) => ({ productId: l.product.id, quantity: l.quantity, discount: l.discount })),
+    };
     clear();
     setCartOpenMobile(false);
     toast.info(t("pos.holdBill"));
+    try {
+      let res: Response | null = null;
+      for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
+        if (attempt) await new Promise((r) => setTimeout(r, 800 * attempt));
+        res = await fetch("/api/held-bills", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => null);
+        if (res && res.status >= 400 && res.status < 500) break; // bad request: retrying won't help
+      }
+      if (!res?.ok) throw new Error("hold failed");
+    } catch {
+      // Put the cart back so the order isn't lost.
+      useCartStore.setState({
+        lines: snapshot.lines,
+        orderType: snapshot.orderType,
+        billDiscount: snapshot.billDiscount,
+        customerId: snapshot.customerId,
+      });
+      toast.error("Couldn't hold the bill — check internet and try again.");
+    } finally {
+      holdingRef.current = false;
+    }
   }
+
 }

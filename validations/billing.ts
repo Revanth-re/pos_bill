@@ -51,8 +51,10 @@ export const holdBillSchema = z.object({
   label: z.string().max(80).optional(),
   orderType: z.enum(["DINE_IN", "TAKEAWAY"]),
   items: z.array(cartLineSchema).min(1),
-  billDiscount: discountSchema.optional(),
-  customerId: z.string().cuid().optional(),
+  billDiscount: discountSchema.nullish(),
+  customerId: z.string().cuid().nullish(),
+  /** One id per hold tap: a repeated tap or retry with the same id never makes a second copy. */
+  clientHoldId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
 });
 
 export type HoldBillInput = z.infer<typeof holdBillSchema>;
