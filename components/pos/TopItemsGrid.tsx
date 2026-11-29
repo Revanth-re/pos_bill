@@ -52,8 +52,8 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
                 }
               }}
               className={cn(
-                // Height is sized so 3 rows (6 cards) fit between the search bar and the cart bar.
-                "no-select relative flex h-[clamp(100px,calc((100dvh-27rem)/3),180px)] cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-150",
+                // Phone: exactly 3 rows (6 items) fit between the search bar and the cart bar (--pos-chrome).
+                "no-select relative flex h-[clamp(108px,calc((100dvh-var(--pos-chrome,23rem))/3),190px)] md:h-[clamp(130px,calc((100dvh-11rem)/3),220px)] cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-150",
                 "hover:border-brand/50 hover:shadow-md active:scale-[0.98]",
                 outOfStock && "pointer-events-none opacity-40",
                 inCartQty > 0 && "border-brand ring-2 ring-brand"
@@ -73,8 +73,8 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
                   <TileStepper productId={product.id} qty={inCartQty} />
                 </div>
               )}
-              <div className="flex w-full shrink-0 items-end justify-between gap-1 px-2.5 py-2">
-                <span className="line-clamp-2 text-sm font-bold leading-tight text-ink">{product.name}</span>
+              <div className="flex w-full shrink-0 items-end justify-between gap-1 px-2.5 py-1.5">
+                <span className="line-clamp-1 text-sm font-bold leading-tight text-ink">{product.name}</span>
                 <span className="shrink-0 text-base font-extrabold text-brand tabular">{formatINR(product.sellingPrice)}</span>
               </div>
             </div>

@@ -56,6 +56,18 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   const [cartOpenMobile, setCartOpenMobile] = useState(false);
   // Blocks a second Hold while one is still saving (the double/triple-save bug).
   const holdingRef = useRef(false);
+  const quickLock = useRef(false);
+  // How many bills are parked (shown on the top-right "Held" button).
+  const [heldCount, setHeldCount] = useState(0);
+  const refreshHeldCount = () => {
+    fetch("/api/held-bills", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setHeldCount(Array.isArray(d.heldBills) ? d.heldBills.length : 0))
+      .catch(() => {});
+  };
+  useEffect(() => {
+    refreshHeldCount();
+  }, []);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
@@ -237,6 +249,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   }
 
   async function handleQuickPrint(print = true) {
+    if (quickLock.current) return; // 2nd/3rd tap on slow internet → ignored (only ONE bill)
     const {
       lines: cartLines,
       orderType: cartOrderType,
@@ -246,6 +259,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     } = useCartStore.getState();
     if (cartLines.length === 0) return;
 
+    quickLock.current = true;
     setQuickPrinting(true);
     // Exact total incl. GST + bill discount — the server checks payments match it.
     const totals = cartTotals(cartLines, billDiscount);
@@ -261,6 +275,8 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       customerId,
       payments,
       heldBillId,
+    }).finally(() => {
+      quickLock.current = false;
     });
     setQuickPrinting(false);
 
@@ -287,23 +303,41 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   const showBootSpinner = products.length === 0 && (loadingProducts || !hydrated);
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))] flex-col md:h-screen">
+    <div className="flex h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] flex-col md:h-screen">
       <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2.5">
         <div className="flex-1">
           <ProductSearch onSearch={handleSearch} onBarcodeEnter={handleBarcodeEnter} />
         </div>
         <ConnectionStatus />
-        <button
-          onClick={() => setHeldOpen(true)}
-          className="no-select touch-target flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-ink-soft transition-colors hover:border-brand/40"
-        >
-          <PauseCircle className="h-4 w-4" />
-          <span className="hidden sm:inline">{t("pos.held")}</span>
-        </button>
+        {lines.length > 0 ? (
+          // Cart has items → one tap parks this bill.
+          <button
+            type="button"
+            onClick={() => holdCurrentBill()}
+            className="no-select touch-target flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-extrabold text-brand-deep shadow-sm active:scale-95"
+            aria-label="Hold this bill"
+          >
+            <PauseCircle className="h-4 w-4" />
+            Hold
+          </button>
+        ) : (
+          // Empty cart → see / resume held bills.
+          <button
+            type="button"
+            onClick={() => setHeldOpen(true)}
+            className="no-select touch-target flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-bold text-ink-soft transition-colors hover:border-brand/40"
+            aria-label={`Held bills: ${heldCount}`}
+          >
+            <PauseCircle className="h-4 w-4" />
+            {t("pos.held")}
+            {heldCount > 0 && <span className="rounded-full bg-brand px-1.5 text-xs font-bold text-white tabular">{heldCount}</span>}
+          </button>
+        )}
       </div>
 
       <div className={`flex flex-1 overflow-hidden ${lines.length > 0 ? "pb-20 md:pb-0" : ""}`}>
-        <div className="flex-1 overflow-y-auto px-3 pb-3 lg:px-4 lg:pb-4">
+        {/* --pos-chrome = everything above/below the tiles on a phone, so exactly 3 rows (6 items) fit */}
+        <div className="flex-1 overflow-y-auto px-3 pb-3 lg:px-4 lg:pb-4" style={{ ["--pos-chrome" as string]: lines.length > 0 ? "24rem" : "19rem" }}>
           <div className="sticky top-0 z-10 -mx-3 mb-3 bg-paper/95 px-3 pt-3 pb-1 backdrop-blur lg:-mx-4 lg:px-4">
             <CategoryTabs
               categories={categories}
@@ -398,7 +432,14 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       )}
 
       <PaymentSheet open={paymentOpen} onClose={() => setPaymentOpen(false)} onSuccess={handleCheckoutSuccess} />
-      <HeldBillsSheet open={heldOpen} onClose={() => setHeldOpen(false)} productsById={productsById} />
+      <HeldBillsSheet
+        open={heldOpen}
+        onClose={() => {
+          setHeldOpen(false);
+          refreshHeldCount();
+        }}
+        productsById={productsById}
+      />
       <ReceiptModal
         key={receipt?.data.invoiceNumber ?? "closed"}
         open={!!receipt}
@@ -442,6 +483,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
         if (res && res.status >= 400 && res.status < 500) break; // bad request: retrying won't help
       }
       if (!res?.ok) throw new Error("hold failed");
+      refreshHeldCount();
     } catch {
       // Put the cart back so the order isn't lost.
       useCartStore.setState({

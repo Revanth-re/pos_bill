@@ -42,6 +42,8 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
             }}
             className={cn(
               "no-select relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-150 touch-target",
+              // Phone: fixed height so exactly 3 rows (6 items) fit on screen; photo shrinks to make room.
+              "max-md:h-[clamp(108px,calc((100dvh-var(--pos-chrome,23rem))/3),190px)]",
               "hover:border-brand/50 hover:shadow-md active:scale-[0.98]",
               outOfStock && "opacity-40 pointer-events-none",
               inCartQty > 0 && "border-brand ring-2 ring-brand"
@@ -52,20 +54,17 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
               width={200}
               height={96}
               sizes="(max-width: 640px) 50vw, 200px"
-              className="aspect-[16/10] h-auto w-full border-b border-border object-cover"
+              className="aspect-[16/10] h-auto w-full border-b border-border object-cover max-md:aspect-auto max-md:min-h-0 max-md:flex-1"
             />
 
-            <div className="flex w-full flex-1 flex-col p-2.5 sm:p-3">
-              <span className="text-sm font-bold text-ink line-clamp-2 min-h-[2.5em]">
+            <div className="flex w-full shrink-0 flex-col p-2.5 sm:p-3 md:flex-1">
+              <span className="text-sm font-bold text-ink line-clamp-2 min-h-[2.5em] max-md:line-clamp-1 max-md:min-h-0">
                 {product.name}
               </span>
               {inCartQty > 0 && <TileStepper productId={product.id} qty={inCartQty} />}
               <span className="mt-auto pt-1 text-base font-extrabold text-brand tabular">
                 {formatINR(product.sellingPrice)}
               </span>
-              {!outOfStock && lowStock && (
-                <span className="mt-1 text-xs font-semibold text-accent-dark">Only {product.currentStock} left</span>
-              )}
             </div>
           </div>
         );

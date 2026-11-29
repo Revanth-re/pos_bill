@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { X, Banknote, Smartphone, CreditCard, HandCoins, User } from "lucide-react";
 import { useCartStore } from "@/stores/cartStore";
 import { cartTotals } from "@/lib/billing/clientTotals";
@@ -58,6 +58,7 @@ export function PaymentSheet({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
+  const submitLock = useRef(false); // blocks a 2nd tap while the bill is saving
 
   const totalEntered = useMemo(
     () => splits.reduce((sum, s) => sum + (parseFloat(s.amount) || 0), 0),
@@ -87,6 +88,7 @@ export function PaymentSheet({
   const needsCustomer = splits.some((s) => s.method === "CREDIT") && !customerId;
 
   async function handleSubmit() {
+    if (submitLock.current) return; // 2nd/3rd tap on slow internet → ignored (only ONE bill)
     if (Math.abs(remaining) > 0.01) {
       setError(`₹${Math.abs(remaining).toFixed(2)} ${remaining > 0 ? "remaining" : "over"} — amounts must match the total.`);
       return;
@@ -95,6 +97,7 @@ export function PaymentSheet({
       setCustomerPickerOpen(true);
       return;
     }
+    submitLock.current = true;
     setSubmitting(true);
     setError(null);
 
@@ -111,7 +114,9 @@ export function PaymentSheet({
       heldBillId,
     };
 
-    const result = await submitBill(payload);
+    const result = await submitBill(payload).finally(() => {
+      submitLock.current = false;
+    });
 
     setSubmitting(false);
     if (result.error) {

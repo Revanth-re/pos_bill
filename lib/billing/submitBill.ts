@@ -21,8 +21,9 @@ const ONLINE_TIMEOUT_MS = 8000;
  * DNS, timeout) the bill is queued in IndexedDB instead of being lost —
  * spec §12: "the cashier must still be able to ... accept payments."
  */
-export async function submitBill(input: Omit<CheckoutInput, "clientId">): Promise<SubmitBillResult> {
-  const clientId = crypto.randomUUID();
+export async function submitBill(input: Omit<CheckoutInput, "clientId">, stableClientId?: string): Promise<SubmitBillResult> {
+  // Pass the same id when re-trying the SAME cart: the server de-duplicates on it (never 2 bills).
+  const clientId = stableClientId ?? crypto.randomUUID();
   const payload: CheckoutInput = { ...input, clientId };
 
   if (!navigator.onLine) {
