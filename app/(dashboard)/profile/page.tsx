@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { SignOutButton } from "./SignOutButton";
 import { DeleteAccountCard } from "./DeleteAccountCard";
 import { InstallAppCard } from "@/components/dashboard/InstallAppCard";
+import { HideWhenInstalled } from "@/components/pwa/HideWhenInstalled";
 import { T } from "@/components/i18n/T";
 import { User, Building2, ShieldCheck, Mail } from "lucide-react";
 
@@ -41,6 +42,7 @@ export default async function ProfilePage() {
         <InfoRow icon={User} label="Staff ID" value={session.staffId} mono />
       </div>
 
+      <HideWhenInstalled>
       <section className="rounded-2xl border border-brand/30 bg-surface p-4 shadow-sm">
         <h2 className="mb-1 text-lg font-bold text-ink">
           <T k="settings.installTitle" />
@@ -50,6 +52,7 @@ export default async function ProfilePage() {
         </p>
         <InstallAppCard />
       </section>
+      </HideWhenInstalled>
 
       <SignOutButton />
       {session.role === "OWNER" && <DeleteAccountCard shops={ownedShops.length ? ownedShops : [business.name]} />}
