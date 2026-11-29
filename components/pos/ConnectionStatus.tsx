@@ -26,6 +26,9 @@ export function ConnectionStatus() {
     };
   }, []);
 
+  // All good (online, nothing waiting to sync) → show nothing, so the Hold button gets the space.
+  if (online && !syncing && pendingCount === 0) return null;
+
   let color = "bg-success";
   let label = "Online";
   if (!online) {
