@@ -32,6 +32,7 @@ interface BTService {
 interface BTServer {
   connected: boolean;
   connect: () => Promise<BTServer>;
+  disconnect?: () => void;
   getPrimaryServices: () => Promise<BTService[]>;
 }
 interface BTDevice extends EventTarget {
@@ -154,6 +155,7 @@ async function connectTo(d: BTDevice): Promise<void> {
     d.addEventListener("gattserverdisconnected", () => {
       writer = null;
       setStatus(getSavedPrinter() ? "disconnected" : "not-paired");
+      scheduleAutoReconnect();
     });
   }
   device = d;
@@ -190,6 +192,21 @@ async function doReconnect(): Promise<boolean> {
 }
 
 /**
+ * Printer dropped the link (went to sleep, phone screen off, out of range…).
+ * Try to get it back on our own a few times so the next bill prints instantly.
+ */
+let autoTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleAutoReconnect(attempt = 0) {
+  if (autoTimer || attempt > 3 || !getSavedPrinter()) return;
+  const delays = [800, 2500, 6000, 15000];
+  autoTimer = setTimeout(async () => {
+    autoTimer = null;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return; // BillingScreen reconnects when the app comes back
+    if (!(await reconnectSavedPrinter())) scheduleAutoReconnect(attempt + 1);
+  }, delays[attempt]);
+}
+
+/**
  * Opens the browser's device picker (must be called from a tap/click).
  * `showAll` lists every nearby device in case the printer uses an unusual name.
  */
@@ -222,25 +239,71 @@ export function forgetPrinter() {
   setStatus(isBluetoothSupported() ? "not-paired" : "unsupported");
 }
 
-/** Sends raw bytes to the connected printer in small BLE-sized chunks. */
-export async function writeToPrinter(bytes: Uint8Array): Promise<void> {
+/** Rejects if a Bluetooth write hangs (Android otherwise waits ~30 s on a dead link). */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("PRINTER_TIMEOUT")), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/** Drop a half-dead connection so the next attempt starts clean. */
+function resetConnection() {
+  try {
+    device?.gatt?.disconnect?.();
+  } catch {
+    /* ignore */
+  }
+  writer = null;
+}
+
+async function sendBytes(bytes: Uint8Array): Promise<void> {
   if (!(device?.gatt?.connected && writer)) {
-    const ok = await reconnectSavedPrinter();
-    if (!ok) throw new Error("Printer not connected.");
+    const ok = await withTimeout(reconnectSavedPrinter(), 8000).catch(() => false);
+    if (!ok) throw new Error("Printer not connected. Switch it on and keep it near the phone.");
   }
   const w = writer!;
   const CHUNK = 128;
   for (let i = 0; i < bytes.length; i += CHUNK) {
     const part = bytes.slice(i, i + CHUNK);
     if (w.properties.writeWithoutResponse && w.writeValueWithoutResponse) {
-      await w.writeValueWithoutResponse(part);
-      await new Promise((r) => setTimeout(r, 15)); // let cheap printers' buffers drain
+      await withTimeout(w.writeValueWithoutResponse(part), 4000);
+      // Let cheap printers' small buffers drain; a longer breath every ~2 KB stops them choking on long bills.
+      await new Promise((r) => setTimeout(r, (i / CHUNK) % 16 === 15 ? 60 : 15));
     } else if (w.writeValueWithResponse) {
-      await w.writeValueWithResponse(part);
+      await withTimeout(w.writeValueWithResponse(part), 4000);
     } else {
-      await w.writeValue(part);
+      await withTimeout(w.writeValue(part), 4000);
     }
   }
+}
+
+/**
+ * Sends raw bytes to the printer in small BLE-sized chunks.
+ * - One bill at a time (a queue) — two bills never mix their bytes, even on fast taps.
+ * - If the link is stuck, we drop it, reconnect and send the bill once more (no 30 s wait).
+ */
+let printQueue: Promise<unknown> = Promise.resolve();
+export function writeToPrinter(bytes: Uint8Array): Promise<void> {
+  const job = printQueue.then(async () => {
+    try {
+      await sendBytes(bytes);
+    } catch (e) {
+      resetConnection();
+      await new Promise((r) => setTimeout(r, 400));
+      try {
+        await sendBytes(bytes);
+      } catch {
+        resetConnection();
+        await refreshPrinterStatus();
+        throw e instanceof Error && e.message !== "PRINTER_TIMEOUT"
+          ? e
+          : new Error("Printer is not responding. Switch it off and on, then tap Print again.");
+      }
+    }
+  });
+  printQueue = job.catch(() => undefined);
+  return job;
 }
 
 /**
