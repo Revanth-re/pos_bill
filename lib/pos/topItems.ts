@@ -8,6 +8,8 @@ export type TopCount = 4 | 6 | 12;
 export interface TopItems {
   count: TopCount;
   productIds: string[];
+  /** Stalls feature: each stall's own fast-selling products (stallId → product ids, in order). */
+  byStall?: Record<string, string[]>;
 }
 
 export const DEFAULT_TOP_ITEMS: TopItems = { count: 6, productIds: [] };
@@ -19,8 +21,31 @@ export function normalizeTopItems(raw: unknown): TopItems {
   if (!raw || typeof raw !== "object") return DEFAULT_TOP_ITEMS;
   const r = raw as Partial<TopItems>;
   const count: TopCount = r.count === 4 || r.count === 12 ? r.count : 6;
-  const ids = Array.isArray(r.productIds) ? r.productIds.filter((x): x is string => typeof x === "string" && x.length <= 40) : [];
-  return { count, productIds: Array.from(new Set(ids)).slice(0, 12) };
+  const out: TopItems = { count, productIds: cleanIds(r.productIds) };
+  if (r.byStall && typeof r.byStall === "object") {
+    const byStall: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(r.byStall).slice(0, 20)) {
+      const ids = cleanIds(v);
+      if (k.length <= 40 && ids.length) byStall[k] = ids;
+    }
+    if (Object.keys(byStall).length) out.byStall = byStall;
+  }
+  return out;
+}
+
+function cleanIds(raw: unknown): string[] {
+  const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.length <= 40) : [];
+  return Array.from(new Set(ids)).slice(0, 12);
+}
+
+/** Every product id used anywhere (shop list + every stall's list). */
+export function allTopIds(t: TopItems): string[] {
+  return Array.from(new Set([...t.productIds, ...Object.values(t.byStall ?? {}).flat()]));
+}
+
+/** True when any top list (shop or a stall) has products. */
+export function hasTopItems(t: TopItems | null): boolean {
+  return !!t && allTopIds(t).length > 0;
 }
 
 const CACHE_KEY = "billo-top-items";

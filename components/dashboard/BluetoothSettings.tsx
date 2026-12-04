@@ -5,6 +5,7 @@ import { Bluetooth, BluetoothConnected, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { isBluetoothSupported, isIOS, BLUEFY_URL, pairBluetoothPrinter, type PairedBluetoothDevice } from "@/lib/printing/bluetoothPairing";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { useTr } from "@/lib/i18n/useTr";
 
 export function BluetoothSettings({
   initialDeviceId,
@@ -13,6 +14,7 @@ export function BluetoothSettings({
   initialDeviceId: string | null;
   initialDeviceName: string | null;
 }) {
+  const tr = useTr();
   const t = useT();
   const [device, setDevice] = useState<PairedBluetoothDevice | null>(
     initialDeviceId && initialDeviceName ? { id: initialDeviceId, name: initialDeviceName } : null
@@ -31,7 +33,7 @@ export function BluetoothSettings({
     } catch (e) {
       const err = e as { name?: string; message?: string };
       if (err.name !== "NotFoundError") {
-        setError(err.message || "Could not open the Bluetooth device picker.");
+        setError(tr(err.message || "Could not open the Bluetooth device picker."));
       }
     } finally {
       setConnecting(false);
@@ -50,12 +52,12 @@ export function BluetoothSettings({
   if (!supported && isIOS()) {
     return (
       <div className="rounded-xl border border-border bg-paper p-4">
-        <p className="text-sm font-semibold text-ink">On iPhone, use the Bluefy app to print</p>
+        <p className="text-sm font-semibold text-ink">{tr("On iPhone, use the Bluefy app to print")}</p>
         <p className="mt-1 text-sm text-muted">
-          Apple blocks Bluetooth printers in Safari and Chrome on iPhone. Install the free Bluefy app, open getbillo.in in it and log in — then connect your printer here.
+          {tr("Apple blocks Bluetooth printers in Safari and Chrome on iPhone. Install the free Bluefy app, open getbillo.in in it and log in — then connect your printer here.")}
         </p>
         <a href={BLUEFY_URL} target="_blank" rel="noopener" className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-brand px-4 font-semibold text-white">
-          Get Bluefy (free)
+          {tr("Get Bluefy (free)")}
         </a>
       </div>
     );

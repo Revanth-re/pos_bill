@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, X, ChevronRight } from "lucide-react";
 import { InstallButton } from "./InstallButton";
 import { useSession } from "next-auth/react";
 import { SITE } from "@/lib/marketing/site";
@@ -25,8 +25,8 @@ export function Header() {
       <Link href="/#free" className="block bg-accent text-brand-deep">
         <p className="container-x flex items-center justify-center gap-2 py-1.5 text-center text-[13px] font-bold sm:text-sm">
           <span aria-hidden>🎉</span>
-          <span>Billo is 100% FREE — every feature, ₹0 setup, no hidden charges.</span>
-          <span className="hidden underline underline-offset-2 sm:inline">Book free setup →</span>
+          <span>Free plan forever · Paid plans from ₹99/month · Free setup at your shop.</span>
+          <span className="hidden underline underline-offset-2 sm:inline">Book free setup <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></span>
         </p>
       </Link>
       <div className="container-x flex h-16 items-center justify-between gap-4">

@@ -74,6 +74,12 @@ export async function POST(req: Request) {
       await tx.printer.create({
         data: { businessId: business.id, name: "Browser Print", type: "BROWSER", isDefault: true },
       });
+      // Every new shop starts on the Free plan (the plan marked as fallback in admin).
+      const free = await tx.subscriptionPlan.findFirst({ where: { isFallback: true }, select: { id: true, slug: true } });
+      if (free) {
+        await tx.businessSubscription.create({ data: { businessId: business.id, planId: free.id, status: "ACTIVE" } });
+        await tx.subscriptionEvent.create({ data: { businessId: business.id, type: "ACTIVATED", toPlan: free.slug, toStatus: "ACTIVE", reason: "New account" } });
+      }
     });
 
     return NextResponse.json({ ok: true }, { status: 201 });

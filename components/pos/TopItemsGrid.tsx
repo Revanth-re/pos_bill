@@ -7,13 +7,16 @@ import { formatINR, cn } from "@/lib/utils";
 import { TileStepper } from "./TileStepper";
 import { useCartStore, type CartProduct } from "@/stores/cartStore";
 import { TOP_PAGE_SIZE } from "@/lib/pos/topItems";
+import { useTr } from "@/lib/i18n/useTr";
+import { useLongPress, usePosActions } from "./posActions";
+import { SoldOutBadge, StallTag } from "./ProductGrid";
 
 /**
  * Owner-picked top items: big cards, 6 per page so they all fit on a phone screen
  * without scrolling. More than 6 → pages with ‹ 1/2 › buttons and swipe.
  */
 export function TopItemsGrid({ products }: { products: CartProduct[] }) {
-  const addProduct = useCartStore((s) => s.addProduct);
+  const tr = useTr();
   const lines = useCartStore((s) => s.lines);
   const [page, setPage] = useState(0);
   const touchX = useRef<number | null>(null);
@@ -36,49 +39,7 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3">
         {shown.map((product) => {
           const inCartQty = lines.find((l) => l.product.id === product.id)?.quantity ?? 0;
-          const outOfStock = false; // no stock tracking
-          return (
-            // Whole tile adds one; the − qty + bar (above the name & price) adjusts without opening the cart.
-            <div
-              key={product.id}
-              role="button"
-              tabIndex={0}
-              aria-label={`Add ${product.name}`}
-              onClick={() => addProduct(product)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  addProduct(product);
-                }
-              }}
-              className={cn(
-                // Phone: exactly 3 rows (6 items) fit between the search bar and the cart bar (--pos-chrome).
-                "no-select relative flex h-[clamp(108px,calc((100dvh-var(--pos-chrome,23rem))/3),190px)] md:h-[clamp(130px,calc((100dvh-11rem)/3),220px)] cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-150",
-                "hover:border-brand/50 hover:shadow-md active:scale-[0.98]",
-                outOfStock && "pointer-events-none opacity-40",
-                inCartQty > 0 && "border-brand ring-2 ring-brand"
-              )}
-            >
-              <div className="relative min-h-0 w-full flex-1 overflow-hidden border-b border-border">
-                <ProductImage
-                  src={product.imageUrl}
-                  width={240}
-                  height={120}
-                  sizes="(max-width: 640px) 50vw, 240px"
-                  className="absolute inset-0 h-full! w-full! object-cover"
-                />
-              </div>
-              {inCartQty > 0 && (
-                <div className="shrink-0 px-2 pt-1">
-                  <TileStepper productId={product.id} qty={inCartQty} />
-                </div>
-              )}
-              <div className="flex w-full shrink-0 items-end justify-between gap-1 px-2.5 py-1.5">
-                <span className="line-clamp-1 text-sm font-bold leading-tight text-ink">{product.name}</span>
-                <span className="shrink-0 text-base font-extrabold text-brand tabular">{formatINR(product.sellingPrice)}</span>
-              </div>
-            </div>
-          );
+          return <TopTile key={product.id} product={product} inCartQty={inCartQty} />;
         })}
       </div>
 
@@ -87,7 +48,7 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
           <button
             onClick={() => go(current - 1)}
             disabled={current === 0}
-            aria-label="Previous page"
+            aria-label={tr("Previous page")}
             className="touch-target flex items-center justify-center rounded-xl border border-border bg-surface px-3 text-ink disabled:opacity-35"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -98,13 +59,60 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
           <button
             onClick={() => go(current + 1)}
             disabled={current === pages - 1}
-            aria-label="Next page"
+            aria-label={tr("Next page")}
             className="touch-target flex items-center justify-center rounded-xl border border-border bg-surface px-3 text-ink disabled:opacity-35"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Big top-item card. Tap = add one, long-press = type quantity / sold out. */
+function TopTile({ product, inCartQty }: { product: CartProduct; inCartQty: number }) {
+  const tr = useTr();
+  const addProduct = useCartStore((s) => s.addProduct);
+  const { soldOut, openItem, stallOf } = usePosActions();
+  const out = soldOut.has(product.id);
+  const stall = stallOf?.(product) ?? null;
+  const press = useLongPress(() => (out ? openItem(product) : addProduct(product)), () => openItem(product));
+  return (
+    // Whole tile adds one; the − qty + bar (above the name & price) adjusts without opening the cart.
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={out ? tr("{name} — sold out", { name: product.name }) : tr("Add {name}", { name: product.name })}
+      {...press}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (!out) addProduct(product);
+        }
+      }}
+      className={cn(
+        // Phone: exactly 3 rows (6 items) fit between the search bar and the cart bar (--pos-chrome).
+        "no-select relative flex h-[clamp(108px,calc((100dvh-var(--pos-chrome,23rem))/3),190px)] md:h-[clamp(130px,calc((100dvh-11rem)/3),220px)] cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-150",
+        "hover:border-brand/50 hover:shadow-md active:scale-[0.98]",
+        inCartQty > 0 && "border-brand ring-2 ring-brand",
+        out && "opacity-55 grayscale"
+      )}
+    >
+      <div className="relative min-h-0 w-full flex-1 overflow-hidden border-b border-border">
+        <ProductImage src={product.imageUrl} width={240} height={120} sizes="(max-width: 640px) 50vw, 240px" className="absolute inset-0 h-full! w-full! object-cover" />
+      </div>
+      {out && <SoldOutBadge />}
+      {stall && <StallTag stall={stall} />}
+      {inCartQty > 0 && (
+        <div className="shrink-0 px-2 pt-1">
+          <TileStepper productId={product.id} qty={inCartQty} />
+        </div>
+      )}
+      <div className="flex w-full shrink-0 items-end justify-between gap-1 px-2.5 py-1.5">
+        <span className="line-clamp-1 text-sm font-bold leading-tight text-ink">{product.name}</span>
+        <span className="shrink-0 text-base font-extrabold text-brand tabular">{formatINR(product.sellingPrice)}</span>
+      </div>
     </div>
   );
 }

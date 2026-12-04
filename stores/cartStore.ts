@@ -15,6 +15,13 @@ export interface CartProduct {
   categoryId?: string | null;
   /** Name in the shop's language, printed on bills when the bill language isn't English. */
   alias?: string | null;
+  /** Sizes: same sizeGroup = one tile on Billing with a size picker (Half / Full…). */
+  sizeGroup?: string | null;
+  sizeLabel?: string | null;
+  /** Stalls feature: the stall that sells this product. */
+  stallId?: string | null;
+  /** The shop's "Other" item — price typed at the counter (₹ Other). */
+  openPrice?: boolean;
 }
 
 export interface CartLine {
@@ -32,6 +39,10 @@ interface CartState {
   heldBillId?: string;
 
   addProduct: (product: CartProduct) => void;
+  /** ₹ Other: adds the typed amount to the single "Other" line (creates it on first use). */
+  addOpenAmount: (product: CartProduct, amount: number) => void;
+  /** Replace the cart with these lines (Same again). */
+  setLines: (lines: CartLine[]) => void;
   incrementLine: (productId: string) => void;
   decrementLine: (productId: string) => void;
   setLineQuantity: (productId: string, quantity: number) => void;
@@ -67,6 +78,19 @@ export const useCartStore = create<CartState>()(
           set({ lines: [...lines, { product, quantity: 1 }] });
         }
       },
+
+      addOpenAmount: (product, amount) => {
+        const lines = get().lines;
+        const existing = lines.find((l) => l.product.id === product.id);
+        const round = (n: number) => Math.round(n * 100) / 100;
+        if (existing) {
+          set({ lines: lines.map((l) => (l.product.id === product.id ? { ...l, quantity: 1, product: { ...l.product, sellingPrice: round(l.product.sellingPrice * l.quantity + amount) } } : l)) });
+        } else {
+          set({ lines: [...lines, { product: { ...product, openPrice: true, sellingPrice: round(amount) }, quantity: 1 }] });
+        }
+      },
+
+      setLines: (lines) => set({ lines, heldBillId: undefined }),
 
       incrementLine: (productId) => {
         set({
@@ -147,4 +171,14 @@ export function estimateCartTotal(lines: CartLine[]): number {
         : Math.min(l.discount.value, base);
     return sum + (base - discount);
   }, 0);
+}
+
+/** Items as the server wants them: product id, qty, discount — plus the typed price for the "Other" line. */
+export function cartItemsPayload(lines: CartLine[]) {
+  return lines.map((l) => ({
+    productId: l.product.id,
+    quantity: l.quantity,
+    discount: l.discount,
+    ...(l.product.openPrice ? { price: l.product.sellingPrice } : {}),
+  }));
 }

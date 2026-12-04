@@ -9,6 +9,7 @@ import { toast } from "@/stores/toastStore";
 import { getPrinterAdapter } from "@/lib/printing/getPrinterAdapter";
 import { choosePrinter, reconnectSavedPrinter } from "@/lib/printing/bluetoothPairing";
 import type { PrinterType, ReceiptData } from "@/lib/printing/types";
+import { useTr } from "@/lib/i18n/useTr";
 
 type Status = "PAID" | "PARTIALLY_PAID" | "CANCELLED" | "REFUNDED";
 
@@ -52,6 +53,7 @@ const STATUS_STYLE: Record<Status, string> = {
   CANCELLED: "bg-danger-soft text-danger",
   REFUNDED: "bg-brand-soft text-brand-dark",
 };
+const METHOD_LABEL: Record<string, string> = { CASH: "Cash", UPI: "UPI", CARD: "Card", CREDIT: "Credit" };
 const STATUS_LABEL: Record<Status, string> = { PAID: "Paid", PARTIALLY_PAID: "Part paid", CANCELLED: "Cancelled", REFUNDED: "Refunded" };
 const HISTORY_LABEL: Record<string, string> = {
   BILL_CREATED: "Bill created",
@@ -65,14 +67,16 @@ const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "n
 const isToday = (d: string) => new Date(d).toDateString() === new Date().toDateString();
 
 function StatusPill({ status }: { status: Status }) {
+  const tr = useTr();
   return (
     <span className={cn("inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-semibold", STATUS_STYLE[status])}>
-      {STATUS_LABEL[status]}
+      {tr(STATUS_LABEL[status])}
     </span>
   );
 }
 
 export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boolean }) {
+  const tr = useTr();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [status, setStatus] = useState("");
@@ -119,7 +123,7 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
         if (!res.ok) throw new Error(body.error);
         if (alive) { setData(body); setError(null); }
       })
-      .catch((e) => alive && setError(e instanceof Error && e.message ? e.message : "Unable to load bills."))
+      .catch((e) => alive && setError(e instanceof Error && e.message ? e.message : tr("Unable to load bills.")))
       .finally(() => alive && setLoadedKey(requestKey));
     return () => { alive = false; };
   }, [requestKey]);
@@ -133,12 +137,12 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Bill History</h1>
+          <h1 className="text-2xl font-extrabold text-ink">{tr("Bill History")}</h1>
           <p className="text-sm text-muted">
-            {seeAll ? "All bills" : "Your bills"} · view, reprint{canVoid ? ", cancel or refund" : ""}
+            {seeAll ? tr("All bills") : tr("Your bills")} · {tr("view, reprint")}{canVoid ? tr(", cancel or refund") : ""}
           </p>
         </div>
-        {data && <p className="text-sm font-medium text-muted tabular">{data.total} bills</p>}
+        {data && <p className="text-sm font-medium text-muted tabular">{tr("{n} bills", { n: data.total })}</p>}
       </div>
 
       {/* Filters */}
@@ -148,34 +152,34 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search bill no, item or cashier"
+            placeholder={tr("Search bill no, item or cashier")}
             className="field"
             style={{ paddingLeft: "2.75rem" }} // .field padding would otherwise override pl-* and hide text under the icon
           />
         </div>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          <select value={status} onChange={(e) => withReset(setStatus)(e.target.value)} className="field min-h-11" aria-label="Status">
-            <option value="">All statuses</option>
-            <option value="PAID">Paid</option>
-            <option value="CANCELLED">Cancelled</option>
-            <option value="REFUNDED">Refunded</option>
+          <select value={status} onChange={(e) => withReset(setStatus)(e.target.value)} className="field min-h-11" aria-label={tr("Status")}>
+            <option value="">{tr("All statuses")}</option>
+            <option value="PAID">{tr("Paid")}</option>
+            <option value="CANCELLED">{tr("Cancelled")}</option>
+            <option value="REFUNDED">{tr("Refunded")}</option>
           </select>
-          <select value={method} onChange={(e) => withReset(setMethod)(e.target.value)} className="field min-h-11" aria-label="Payment">
-            <option value="">All payments</option>
-            <option value="CASH">Cash</option>
+          <select value={method} onChange={(e) => withReset(setMethod)(e.target.value)} className="field min-h-11" aria-label={tr("Payment")}>
+            <option value="">{tr("All payments")}</option>
+            <option value="CASH">{tr("Cash")}</option>
             <option value="UPI">UPI</option>
-            <option value="CARD">Card</option>
-            <option value="CREDIT">Credit</option>
+            <option value="CARD">{tr("Card")}</option>
+            <option value="CREDIT">{tr("Credit")}</option>
           </select>
-          <input type="date" value={from} onChange={(e) => withReset(setFrom)(e.target.value)} className="field min-h-11" aria-label="From date" />
-          <input type="date" value={to} onChange={(e) => withReset(setTo)(e.target.value)} className="field min-h-11" aria-label="To date" />
+          <input type="date" value={from} onChange={(e) => withReset(setFrom)(e.target.value)} className="field min-h-11" aria-label={tr("From date")} />
+          <input type="date" value={to} onChange={(e) => withReset(setTo)(e.target.value)} className="field min-h-11" aria-label={tr("To date")} />
         </div>
         {hasFilters && (
           <button
             onClick={() => { setQ(""); setDebouncedQ(""); setStatus(""); setMethod(""); setFrom(""); setTo(""); setPage(1); }}
             className="text-sm font-semibold text-brand hover:underline"
           >
-            Clear filters
+            {tr("Clear filters")}
           </button>
         )}
       </div>
@@ -183,7 +187,7 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
       {error ? (
         <div className="card p-6 text-center">
           <p className="font-semibold text-danger">{error}</p>
-          <Button variant="secondary" className="mt-3" onClick={load}>Try again</Button>
+          <Button variant="secondary" className="mt-3" onClick={load}>{tr("Try again")}</Button>
         </div>
       ) : loading && !data ? (
         <div className="space-y-2">
@@ -194,8 +198,8 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft">
             <ReceiptText className="h-6 w-6 text-brand" />
           </div>
-          <p className="font-bold text-ink">{hasFilters ? "No bills match these filters." : "No bills yet."}</p>
-          <p className="text-sm text-muted">Bills appear here as soon as they are created.</p>
+          <p className="font-bold text-ink">{hasFilters ? tr("No bills match these filters.") : tr("No bills yet.")}</p>
+          <p className="text-sm text-muted">{tr("Bills appear here as soon as they are created.")}</p>
         </div>
       ) : data ? (
         <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
@@ -207,13 +211,13 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-soft">
-                        <span className="text-[10px] font-semibold leading-none text-brand">TOKEN</span>
+                        <span className="text-[10px] font-semibold leading-none text-brand">{tr("TOKEN")}</span>
                         <span className="text-base font-extrabold leading-tight text-brand-dark tabular">{b.tokenNumber ?? "–"}</span>
                       </div>
                       <div className="min-w-0">
                         <p className="truncate font-bold text-ink">{b.invoiceNumber}</p>
                         <p className="truncate text-xs text-muted">
-                          {isToday(b.createdAt) ? "Today" : fmtDate(b.createdAt)} · {fmtTime(b.createdAt)} · {b.cashier}
+                          {isToday(b.createdAt) ? tr("Today") : fmtDate(b.createdAt)} · {fmtTime(b.createdAt)} · {b.cashier}
                         </p>
                       </div>
                     </div>
@@ -225,7 +229,7 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
                     </div>
                   </div>
                   <p className="mt-2 truncate text-sm text-ink-soft">{b.itemSummary}</p>
-                  <p className="mt-1 text-xs font-medium text-muted">{b.methods.join(" + ") || "—"}</p>
+                  <p className="mt-1 text-xs font-medium text-muted">{b.methods.map((m) => tr(METHOD_LABEL[m] ?? m)).join(" + ") || "—"}</p>
                 </button>
               </li>
             ))}
@@ -237,14 +241,14 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-paper text-left text-xs font-semibold uppercase tracking-wide text-muted">
                   <tr>
-                    <th className="px-4 py-3">Bill</th>
-                    <th className="px-3 py-3">Token</th>
-                    <th className="px-3 py-3">Date / time</th>
-                    <th className="hidden px-3 py-3 lg:table-cell">Cashier</th>
-                    <th className="hidden px-3 py-3 xl:table-cell">Items</th>
-                    <th className="px-3 py-3">Payment</th>
-                    <th className="px-3 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3">{tr("Bill")}</th>
+                    <th className="px-3 py-3">{tr("Token")}</th>
+                    <th className="px-3 py-3">{tr("Date / time")}</th>
+                    <th className="hidden px-3 py-3 lg:table-cell">{tr("Cashier")}</th>
+                    <th className="hidden px-3 py-3 xl:table-cell">{tr("Items")}</th>
+                    <th className="px-3 py-3">{tr("Payment")}</th>
+                    <th className="px-3 py-3">{tr("Status")}</th>
+                    <th className="px-4 py-3 text-right">{tr("Total")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -257,11 +261,11 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
                       <td className="px-4 py-3 font-bold text-ink">{b.invoiceNumber}</td>
                       <td className="px-3 py-3 font-bold text-brand tabular">#{b.tokenNumber ?? "–"}</td>
                       <td className="px-3 py-3 text-ink-soft tabular">
-                        {isToday(b.createdAt) ? "Today" : fmtDate(b.createdAt)}, {fmtTime(b.createdAt)}
+                        {isToday(b.createdAt) ? tr("Today") : fmtDate(b.createdAt)}, {fmtTime(b.createdAt)}
                       </td>
                       <td className="hidden px-3 py-3 text-ink-soft lg:table-cell">{b.cashier}</td>
                       <td className="hidden max-w-[260px] truncate px-3 py-3 text-ink-soft xl:table-cell">{b.itemSummary}</td>
-                      <td className="px-3 py-3 text-ink-soft">{b.methods.join(" + ") || "—"}</td>
+                      <td className="px-3 py-3 text-ink-soft">{b.methods.map((m) => tr(METHOD_LABEL[m] ?? m)).join(" + ") || "—"}</td>
                       <td className="px-3 py-3"><StatusPill status={b.status} /></td>
                       <td className={cn("px-4 py-3 text-right font-extrabold tabular", b.status === "CANCELLED" || b.status === "REFUNDED" ? "text-muted line-through" : "text-ink")}>
                         {formatINR(b.grandTotal)}
@@ -323,6 +327,7 @@ function toReceipt(b: BillDetail): ReceiptData {
 }
 
 function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: boolean; onClose: () => void; onChanged: () => void }) {
+  const tr = useTr();
   const [bill, setBill] = useState<BillDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<null | "cancel" | "refund">(null);
@@ -337,7 +342,7 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
         if (!r.ok) throw new Error(body.error);
         setBill(body.bill);
       })
-      .catch((e) => setLoadError(e instanceof Error && e.message ? e.message : "Unable to load this bill."));
+      .catch((e) => setLoadError(e instanceof Error && e.message ? e.message : tr("Unable to load this bill.")));
   }, [id]);
   useEffect(load, [load]);
 
@@ -359,30 +364,37 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
         /* ignore */
       }
       await getPrinterAdapter(paper).print(toReceipt(bill));
-      toast.success("Bill reprinted");
+      toast.success(tr("Bill reprinted"));
       void fetch(`/api/bills/${bill.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reprint" }) });
     } catch (e) {
       const err = e as { name?: string; message?: string };
       if (err.name === "NotFoundError") return;
-      toast.error(err.message || "Unable to print.");
+      toast.error(tr(err.message || "Unable to print."));
     }
   }
 
-  function download() {
+  /** Real PDF from the server (Starter plan and above — on Free the upgrade sheet opens instead). */
+  async function download() {
     if (!bill) return;
-    const html = getPrinterAdapter("A4").preview(toReceipt(bill));
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${bill.invoiceNumber}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const res = await fetch(`/api/bills/${bill.id}/pdf`, { cache: "no-store" });
+      if (res.status === 403) return; // plan check → the upgrade sheet shows itself
+      if (!res.ok) throw new Error();
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${bill.invoiceNumber}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch {
+      toast.error(navigator.onLine ? tr("Couldn't make the PDF. Please try again.") : tr("You're offline — PDF needs internet. Use Print instead."));
+    }
   }
 
   async function submitVoid() {
     if (!bill || !mode) return;
     if (reason.trim().length < 3) {
-      setActionError("Please enter a reason.");
+      setActionError(tr("Please enter a reason."));
       return;
     }
     setBusy(true);
@@ -395,10 +407,10 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
     const body = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setActionError(body.error ?? "Something went wrong.");
+      setActionError(body.error ?? tr("Something went wrong."));
       return;
     }
-    toast.success(mode === "cancel" ? "Bill cancelled" : "Bill refunded");
+    toast.success(mode === "cancel" ? tr("Bill cancelled") : tr("Bill refunded"));
     setMode(null);
     setReason("");
     load();
@@ -416,14 +428,14 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-lg font-extrabold text-ink">{bill?.invoiceNumber ?? "Bill"}</p>
+            <p className="truncate text-lg font-extrabold text-ink">{bill?.invoiceNumber ?? tr("Bill")}</p>
             {bill && (
               <p className="text-xs text-muted">
                 {new Date(bill.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {bill.cashier}
               </p>
             )}
           </div>
-          <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper" aria-label="Close">
+          <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper" aria-label={tr("Close")}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -440,7 +452,7 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
             <>
               <div className="flex items-center justify-between gap-3 rounded-2xl bg-brand-dark p-4 text-white">
                 <div>
-                  <p className="text-xs font-medium text-white/70">TOKEN</p>
+                  <p className="text-xs font-medium text-white/70">{tr("TOKEN")}</p>
                   <p className="text-3xl font-extrabold leading-none tabular text-accent">{bill.tokenNumber}</p>
                 </div>
                 <div className="text-right">
@@ -450,7 +462,7 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusPill status={bill.status} />
-                <span className="text-xs text-muted">{bill.orderType === "DINE_IN" ? "Dine-in" : "Takeaway"}</span>
+                <span className="text-xs text-muted">{bill.orderType === "DINE_IN" ? tr("Dine-in") : tr("Takeaway")}</span>
                 {bill.customerName && <span className="text-xs text-muted">· {bill.customerName}</span>}
               </div>
 
@@ -476,16 +488,16 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
               {bill.history.length > 0 && (
                 <div>
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-                    <History className="h-3.5 w-3.5" /> Activity
+                    <History className="h-3.5 w-3.5" /> {tr("Activity")}
                   </p>
                   <ul className="space-y-2">
                     {bill.history.map((h, idx) => (
                       <li key={idx} className={cn("rounded-xl px-3 py-2 text-sm", h.action === "BILL_CANCELLED" || h.action === "BILL_REFUNDED" ? "bg-danger-soft" : "bg-paper")}>
                         <div className="flex flex-wrap justify-between gap-x-3">
-                          <span className="font-semibold text-ink">{HISTORY_LABEL[h.action] ?? h.action} · {h.by}</span>
+                          <span className="font-semibold text-ink">{tr(HISTORY_LABEL[h.action] ?? h.action)} · {h.by}</span>
                           <span className="text-xs text-muted tabular">{new Date(h.at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}</span>
                         </div>
-                        {h.reason && <p className="mt-0.5 text-ink-soft">Reason: {h.reason}</p>}
+                        {h.reason && <p className="mt-0.5 text-ink-soft">{tr("Reason: {reason}", { reason: h.reason })}</p>}
                         {(h.action === "BILL_CANCELLED" || h.action === "BILL_REFUNDED") && h.amount != null && (
                           <p className="text-xs font-semibold text-danger tabular">{formatINR(h.amount)}</p>
                         )}
@@ -498,22 +510,22 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
               {mode && (
                 <div className="space-y-2 rounded-xl border border-danger/30 bg-danger-soft/60 p-3">
                   <label className="field-label">
-                    Reason for {mode === "cancel" ? "cancelling" : "refunding"} {formatINR(bill.grandTotal)}
+                    {tr(mode === "cancel" ? "Reason for cancelling {amount}" : "Reason for refunding {amount}", { amount: formatINR(bill.grandTotal) })}
                   </label>
                   <textarea
                     autoFocus
                     rows={2}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder={mode === "cancel" ? "e.g. Wrong item entered" : "e.g. Customer returned food"}
+                    placeholder={mode === "cancel" ? tr("e.g. Wrong item entered") : tr("e.g. Customer returned food")}
                     className="field resize-none"
                   />
-                  <p className="text-xs text-ink-soft">Stock is restored and any udhaari for this bill is reversed. This can’t be undone.</p>
+                  <p className="text-xs text-ink-soft">{tr("Stock is restored and any udhaari for this bill is reversed. This can’t be undone.")}</p>
                   {actionError && <p className="text-sm font-semibold text-danger">{actionError}</p>}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Button variant="secondary" onClick={() => { setMode(null); setActionError(null); }}>Back</Button>
+                    <Button variant="secondary" onClick={() => { setMode(null); setActionError(null); }}>{tr("Back")}</Button>
                     <Button variant="danger" loading={busy} onClick={submitVoid}>
-                      Confirm {mode === "cancel" ? "cancel" : "refund"}
+                      {mode === "cancel" ? tr("Confirm cancel") : tr("Confirm refund")}
                     </Button>
                   </div>
                 </div>
@@ -524,17 +536,17 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
 
         {bill && !mode && (
           <div className="grid grid-cols-2 gap-2 border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <Button onClick={reprint}><Printer className="h-4 w-4" /> Reprint</Button>
-            <Button variant="secondary" onClick={download}><Download className="h-4 w-4" /> Download</Button>
+            <Button onClick={reprint}><Printer className="h-4 w-4" /> {tr("Reprint")}</Button>
+            <Button variant="secondary" onClick={download}><Download className="h-4 w-4" /> PDF</Button>
             {canVoid && !voided && (
               <>
                 {today && (
                   <Button variant="secondary" className="text-danger" onClick={() => setMode("cancel")}>
-                    <Ban className="h-4 w-4" /> Cancel bill
+                    <Ban className="h-4 w-4" /> {tr("Cancel bill")}
                   </Button>
                 )}
                 <Button variant="secondary" className={cn("text-danger", !today && "col-span-2")} onClick={() => setMode("refund")}>
-                  <RotateCcw className="h-4 w-4" /> Refund
+                  <RotateCcw className="h-4 w-4" /> {tr("Refund")}
                 </Button>
               </>
             )}
@@ -546,9 +558,10 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
 }
 
 function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  const tr = useTr();
   return (
     <div className={cn("flex justify-between", bold ? "pt-1 text-base font-extrabold text-ink" : "text-ink-soft")}>
-      <span>{label}</span>
+      <span>{tr(label)}</span>
       <span className="tabular">{value}</span>
     </div>
   );

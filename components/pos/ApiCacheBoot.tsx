@@ -19,7 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
  */
 const FRESH_MS = 20_000;
 const MAX_AGE_MS = 10 * 60_000;
-const SKIP = ["/api/auth", "/api/kitchen", "/api/health", "/api/session-reset", "/api/where"];
+const SKIP = ["/api/subscription", "/api/payments", "/api/plans", "/api/auth", "/api/kitchen", "/api/health", "/api/session-reset", "/api/where"];
 /** POSTs that only record activity — they don't change shop data, so they must not clear the cache. */
 const QUIET_POSTS = ["/api/presence", "/api/track/", "/api/report-error"];
 

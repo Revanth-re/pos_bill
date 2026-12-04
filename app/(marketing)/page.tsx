@@ -18,7 +18,7 @@ export default function Home() {
         <div className="container-x grid items-center gap-12 py-12 sm:py-16 lg:grid-cols-[1.1fr_1fr] lg:py-20">
           <div className="rise">
             <Link href="#free" className="inline-flex items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-sm font-extrabold text-brand-deep shadow-sm transition-transform hover:-translate-y-0.5">
-              100% FREE · All features · ₹0 setup <ArrowRight className="h-4 w-4" />
+              Free plan forever · Free setup <ArrowRight className="h-4 w-4" />
             </Link>
             <h1 className="mt-5 text-[clamp(2.3rem,6vw,3.9rem)] font-extrabold leading-[1.05] text-ink">
               <span className="text-brand">Free</span> billing software for Indian restaurants &amp; shops
@@ -36,7 +36,7 @@ export default function Home() {
               </a>
             </div>
             <p className="mt-3 text-sm text-muted">
-              <strong className="text-ink">Takes 1 minute.</strong> No card needed · every feature free ·{" "}
+              <strong className="text-ink">Takes 1 minute.</strong> No card needed · free plan forever ·{" "}
               <InstallButton className="font-semibold text-brand hover:underline" label="install the app" iconClass="hidden" />
             </p>
             <ul className="mt-8 grid gap-2 text-sm font-medium text-ink-soft sm:grid-cols-3">
@@ -73,7 +73,7 @@ export default function Home() {
 
       {/* REAL APP SCREENS */}
       <section className="container-x pt-20">
-        <SectionHead eyebrow="See Billo in action" title="This is the app your staff will use." text="Real Billo screens — billing, bill printing, today's sales and your menu. All free." />
+        <SectionHead eyebrow="See Billo in action" title="This is the app your staff will use." text="Real Billo screens — billing, bill printing, today's sales and your menu." />
         <AppScreens />
       </section>
 
@@ -99,7 +99,7 @@ export default function Home() {
       {/* FEATURES */}
       <section className="bg-white py-20">
         <div className="container-x">
-          <SectionHead eyebrow="Every feature is free" title="Everything a busy counter needs — all free" text="Fast billing, bill management, staff control, payments and owner reports. Nothing locked, nothing extra to pay." />
+          <SectionHead eyebrow="Built for Indian counters" title="Everything a busy counter needs" text="Fast billing, bill management, staff control, payments and owner reports. Start free and upgrade only when you need more." />
           <FeatureGrid limit={9} />
           <div className="mt-8 text-center">
             <Link href="/features" className="btn btn-ghost">See all features <ArrowRight className="h-4 w-4" /></Link>
@@ -144,10 +144,9 @@ export default function Home() {
         </div>
       </section>
 
-      {/* FREE OFFER (replaces pricing) */}
+      {/* PRICING */}
       <section id="free" className="scroll-mt-20 bg-white py-20">
         <div className="container-x">
-          <SectionHead eyebrow="Free for your shop" title="The entire app free. Setup free. Demo free." text="Every Billo feature is free to use. We come to your counter, set up the billing machine and app, and show you a live demo — no setup cost, nothing to pay." />
           <Pricing />
         </div>
       </section>

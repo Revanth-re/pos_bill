@@ -19,11 +19,13 @@ import { ChefHat, Store,
   Clock,
   Trophy,
   HandCoins,
+  Crown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, type Permission } from "@/lib/permissions";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { StaffRole } from "@prisma/client";
+import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 
 const ITEMS: { href: string; labelKey: string; icon: typeof LayoutDashboard; permission?: Permission }[] = [
   { href: "/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
@@ -42,13 +44,14 @@ const ITEMS: { href: string; labelKey: string; icon: typeof LayoutDashboard; per
   { href: "/day-closing", labelKey: "nav.dayClosing", icon: Lock, permission: "dayClosing.perform" },
   { href: "/staff", labelKey: "nav.staff", icon: UserCog, permission: "staff.manage" },
   { href: "/outlets", labelKey: "nav.outlets", icon: Store },
+  { href: "/subscription", labelKey: "nav.subscription", icon: Crown, permission: "settings.manage" },
   { href: "/settings", labelKey: "nav.settings", icon: Settings, permission: "settings.manage" },
 ];
 
-export function Sidebar({ role, businessName }: { role: StaffRole; businessName: string }) {
+export function Sidebar({ role, businessName, kitchenEnabled = true }: { role: StaffRole; businessName: string; kitchenEnabled?: boolean }) {
   const pathname = usePathname();
   const t = useT();
-  const visibleItems = ITEMS.filter((item) => !item.permission || can(role, item.permission));
+  const visibleItems = ITEMS.filter((item) => (!item.permission || can(role, item.permission)) && (kitchenEnabled || item.href !== "/kitchen") && (SUBSCRIPTIONS_ON || item.href !== "/subscription"));
 
   return (
     <aside className="hidden md:flex md:w-[76px] lg:w-64 shrink-0 flex-col sticky top-0 h-screen overflow-y-auto bg-brand-dark text-white">

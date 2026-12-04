@@ -8,6 +8,8 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { formatINR, cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
+import { useTr } from "@/lib/i18n/useTr";
+import { useStalls } from "@/lib/stalls/client";
 
 interface ExpenseRow {
   id: string;
@@ -17,6 +19,7 @@ interface ExpenseRow {
   paymentMethod: "CASH" | "UPI" | "CARD" | "CREDIT";
   categoryId: string;
   categoryName: string;
+  stallId?: string | null;
 }
 
 type RangeFilter = "today" | "week" | "month" | "all";
@@ -52,17 +55,25 @@ export function ExpensesScreen({
   categories: { id: string; name: string }[];
   canManage: boolean;
 }) {
+  const tr = useTr();
   const [expenses, setExpenses] = useState(initialExpenses);
   const [range, setRange] = useState<RangeFilter>("today");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  // Stalls: filter and tag expenses by stall ("" = all, "none" = whole shop)
+  const stallsCfg = useStalls();
+  const stallsOn = stallsCfg.enabled && stallsCfg.stalls.length > 0;
+  const [stallFilter, setStallFilter] = useState("");
 
   const filtered = useMemo(
     () =>
       expenses.filter(
-        (e) => isWithin(e.date, range) && (!categoryFilter || e.categoryId === categoryFilter)
+        (e) =>
+          isWithin(e.date, range) &&
+          (!categoryFilter || e.categoryId === categoryFilter) &&
+          (!stallsOn || !stallFilter || (stallFilter === "none" ? !e.stallId : e.stallId === stallFilter))
       ),
-    [expenses, range, categoryFilter]
+    [expenses, range, categoryFilter, stallsOn, stallFilter]
   );
   const total = filtered.reduce((sum, e) => sum + e.amount, 0);
 
@@ -70,13 +81,13 @@ export function ExpensesScreen({
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 lg:p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Expenses</h1>
-          <p className="text-sm text-muted">{filtered.length} entries</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tr("Expenses")}</h1>
+          <p className="text-sm text-muted">{tr("{n} entries", { n: filtered.length })}</p>
         </div>
         {canManage && (
           <Button onClick={() => setFormOpen(true)}>
             <span className="inline-flex items-center gap-1.5">
-              <Plus className="h-4 w-4" /> Add Expense
+              <Plus className="h-4 w-4" /> {tr("Add Expense")}
             </span>
           </Button>
         )}
@@ -84,7 +95,7 @@ export function ExpensesScreen({
 
       <div className="rounded-2xl bg-brand-dark p-4 text-white shadow-md">
         <p className="text-sm font-semibold opacity-80">
-          Total {range === "today" ? "today" : range === "week" ? "this week" : range === "month" ? "this month" : "(all time)"}
+          {tr(range === "today" ? "Total today" : range === "week" ? "Total this week" : range === "month" ? "Total this month" : "Total (all time)")}
         </p>
         <p className="text-3xl font-extrabold tabular">{formatINR(total)}</p>
       </div>
@@ -99,7 +110,7 @@ export function ExpensesScreen({
               range === r ? "border-brand bg-brand-soft text-brand-dark" : "border-border text-ink-soft"
             )}
           >
-            {r === "today" ? "Today" : r === "week" ? "This Week" : r === "month" ? "This Month" : "All"}
+            {tr(r === "today" ? "Today" : r === "week" ? "This Week" : r === "month" ? "This Month" : "All")}
           </button>
         ))}
         <select
@@ -107,28 +118,45 @@ export function ExpensesScreen({
           onChange={(e) => setCategoryFilter(e.target.value || null)}
           className="touch-target rounded-xl border border-border bg-surface px-3 text-sm font-semibold"
         >
-          <option value="">All categories</option>
+          <option value="">{tr("All categories")}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
+        {stallsOn && (
+          <select value={stallFilter} onChange={(e) => setStallFilter(e.target.value)} className="touch-target rounded-xl border border-border bg-surface px-3 text-sm font-semibold" aria-label={tr("Stall")}>
+            <option value="">{tr("All stalls")}</option>
+            {stallsCfg.stalls.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+            <option value="none">{tr("Whole shop")}</option>
+          </select>
+        )}
       </div>
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
-          <p className="text-base text-muted mb-3">No expenses in this range</p>
-          {canManage && <Button onClick={() => setFormOpen(true)}>Add Expense</Button>}
+          <p className="text-base text-muted mb-3">{tr("No expenses in this range")}</p>
+          {canManage && <Button onClick={() => setFormOpen(true)}>{tr("Add Expense")}</Button>}
         </div>
       ) : (
         <ul className="rounded-2xl border border-border bg-surface divide-y divide-border shadow-sm overflow-hidden">
           {filtered.map((e) => (
             <li key={e.id} className="flex items-center justify-between p-3">
               <div>
-                <p className="font-bold text-ink">{e.categoryName}</p>
+                <p className="flex items-center gap-2 font-bold text-ink">
+                  {e.categoryName}
+                  {stallsOn && e.stallId && (() => {
+                    const st = stallsCfg.stalls.find((x) => x.id === e.stallId);
+                    return st ? <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white" style={{ background: st.color }}>{st.name}</span> : null;
+                  })()}
+                </p>
                 <p className="text-sm text-muted">
-                  {new Date(e.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {e.paymentMethod}
+                  {new Date(e.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {tr(e.paymentMethod === "CASH" ? "Cash" : e.paymentMethod === "CARD" ? "Card" : e.paymentMethod === "CREDIT" ? "Credit" : "UPI")}
                   {e.description ? ` · ${e.description}` : ""}
                 </p>
               </div>
@@ -141,6 +169,8 @@ export function ExpensesScreen({
       {formOpen && (
         <AddExpenseSheet
           categories={categories}
+          stalls={stallsOn ? stallsCfg.stalls : []}
+          defaultStall={stallFilter && stallFilter !== "none" ? stallFilter : ""}
           onClose={() => setFormOpen(false)}
           onCreated={(row) => {
             setExpenses((prev) => [row, ...prev]);
@@ -154,13 +184,19 @@ export function ExpensesScreen({
 
 function AddExpenseSheet({
   categories,
+  stalls,
+  defaultStall,
   onClose,
   onCreated,
 }: {
   categories: { id: string; name: string }[];
+  stalls: { id: string; name: string; color: string }[];
+  defaultStall: string;
   onClose: () => void;
   onCreated: (row: ExpenseRow) => void;
 }) {
+  const tr = useTr();
+  const [stallId, setStallId] = useState(defaultStall);
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const {
@@ -179,16 +215,16 @@ function AddExpenseSheet({
     const res = await fetch("/api/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
+      body: JSON.stringify({ ...values, stallId: stallId || null }),
     });
     setSubmitting(false);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      setServerError(body.error ?? "Unable to save the expense.");
+      setServerError(body.error ?? tr("Unable to save the expense."));
       return;
     }
     const body = await res.json();
-    toast.success("Expense saved");
+    toast.success(tr("Expense saved"));
     onCreated({
       id: body.expense.id,
       amount: Number(body.expense.amount),
@@ -197,6 +233,7 @@ function AddExpenseSheet({
       paymentMethod: body.expense.paymentMethod,
       categoryId: body.expense.categoryId,
       categoryName: body.expense.category.name,
+      stallId: body.expense.stallId ?? null,
     });
   }
 
@@ -204,33 +241,52 @@ function AddExpenseSheet({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="text-lg font-bold text-ink">Add Expense</h2>
+          <h2 className="text-lg font-bold text-ink">{tr("Add Expense")}</h2>
           <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper">
             <X className="h-5 w-5" />
           </button>
         </div>
         <form onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto p-4 space-y-4">
           <div>
-            <label className="field-label">Amount (₹)</label>
+            <label className="field-label">{tr("Amount (₹)")}</label>
             <input type="number" step="0.01" {...register("amount")} className="field" placeholder="0" />
-            {errors.amount && <p className="mt-1 text-sm text-danger">{errors.amount.message}</p>}
+            {errors.amount && <p className="mt-1 text-sm text-danger">{tr(errors.amount.message ?? "")}</p>}
           </div>
 
           <div>
-            <label className="field-label">Category</label>
+            <label className="field-label">{tr("Category")}</label>
             <select {...register("categoryId")} className="field">
-              <option value="">Choose a category</option>
+              <option value="">{tr("Choose a category")}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
-            {errors.categoryId && <p className="mt-1 text-sm text-danger">{errors.categoryId.message}</p>}
+            {errors.categoryId && <p className="mt-1 text-sm text-danger">{tr(errors.categoryId.message ?? "")}</p>}
           </div>
 
+          {stalls.length > 0 && (
+            <div>
+              <label className="field-label">{tr("Stall")}</label>
+              <div className="flex flex-wrap gap-2">
+                {[{ id: "", name: tr("Whole shop"), color: "" }, ...stalls].map((s) => (
+                  <button
+                    key={s.id || "shop"}
+                    type="button"
+                    onClick={() => setStallId(s.id)}
+                    className={cn("touch-target flex items-center gap-1.5 rounded-xl border-2 px-3 text-sm font-bold", stallId === s.id ? "border-brand bg-brand-soft text-brand-dark" : "border-border text-ink-soft")}
+                  >
+                    {s.color && <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />}
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
-            <label className="field-label">Paid by</label>
+            <label className="field-label">{tr("Paid by")}</label>
             <Controller
               name="paymentMethod"
               control={control}
@@ -246,7 +302,7 @@ function AddExpenseSheet({
                         field.value === m ? "border-brand bg-brand-soft text-brand-dark" : "border-border text-ink-soft"
                       )}
                     >
-                      {m === "CASH" ? "Cash" : m === "UPI" ? "UPI" : m === "CARD" ? "Card" : "Credit"}
+                      {tr(m === "CASH" ? "Cash" : m === "UPI" ? "UPI" : m === "CARD" ? "Card" : "Credit")}
                     </button>
                   ))}
                 </div>
@@ -255,8 +311,8 @@ function AddExpenseSheet({
           </div>
 
           <div>
-            <label className="field-label">Description (optional)</label>
-            <input {...register("description")} className="field" placeholder="e.g. Gas cylinder refill" />
+            <label className="field-label">{tr("Description (optional)")}</label>
+            <input {...register("description")} className="field" placeholder={tr("e.g. Gas cylinder refill")} />
           </div>
 
           {serverError && (
@@ -264,7 +320,7 @@ function AddExpenseSheet({
           )}
 
           <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-            {submitting ? "Saving…" : "Save Expense"}
+            {submitting ? tr("Saving…") : tr("Save Expense")}
           </Button>
         </form>
       </div>

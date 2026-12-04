@@ -72,7 +72,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
 
         <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-2xl bg-brand-dark p-6 text-white shadow-lg">
-            <p className="text-xs font-extrabold uppercase tracking-wide text-accent">100% free</p>
+            <p className="text-xs font-extrabold uppercase tracking-wide text-accent">Free plan</p>
             <p className="mt-2 text-xl font-extrabold">Use Billo free. We set it up free.</p>
             <p className="mt-2 text-sm text-white/75">Printer + app setup at your counter and a live demo with your own menu — at no cost.</p>
             <a href={whatsapp(`Hi Billo, I read your guide "${g.h1}" and want the free setup + demo.`)} target="_blank" rel="noopener" className="btn btn-accent mt-4 w-full"><MessageCircle className="h-5 w-5" /> Book free setup</a>
@@ -89,7 +89,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
       </div>
 
       <section className="bg-white py-16"><div className="container-x"><SectionHead title="FAQ" /><Faq items={g.faqs} /></div></section>
-      <section className="container-x py-16"><SectionHead eyebrow="Free for your shop" title="Free platform. Free setup. Free demo." /><Pricing /></section>
+      <section className="container-x py-16"><Pricing /></section>
       <section className="bg-white py-16">
         <div className="container-x">
           <SectionHead title="More guides" />

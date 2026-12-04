@@ -15,6 +15,9 @@ import { OfflineBanner } from "@/components/dashboard/OfflineBanner";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
 import { isBilloAdmin } from "@/lib/admin";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { UpgradePrompt } from "@/components/subscription/UpgradePrompt";
+import { PlanBanner } from "@/components/subscription/PlanBanner";
+import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
@@ -39,10 +42,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <LanguageProvider initialLanguage={business.language}>
       <div className="app-shell flex min-h-screen w-full max-w-full overflow-x-clip">
-        <Sidebar role={session.role} businessName={business.name} />
+        <Sidebar role={session.role} businessName={business.name} kitchenEnabled={business.kitchenEnabled} />
         <div className="flex-1 flex flex-col min-w-0 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
           <TopBar businessName={business.name} />
           <OfflineBanner />
+          {SUBSCRIPTIONS_ON && session.role === "OWNER" && <PlanBanner />}
           {children}
         </div>
         <BottomNav />
@@ -52,6 +56,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <ApiCacheBoot />
         <InstallTracker />
         <PresenceBeat />
+        {SUBSCRIPTIONS_ON && <UpgradePrompt />}
         {session.role === "OWNER" && !business.phone && <PhoneRequiredModal />}
       </div>
     </LanguageProvider>

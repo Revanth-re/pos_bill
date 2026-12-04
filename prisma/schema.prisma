@@ -78,8 +78,14 @@ model Business {
 
   logoUrl String?
 
+  /// Kitchen screen (KDS) + Kitchen logins. Optional: many shops cook from the printed bill.
+  kitchenEnabled Boolean @default(false)
+  /// Stalls: one shop runs 2+ counters (Fast Food + Juice) from one phone; sales/expenses split per stall. Off by default.
+  stallsEnabled Boolean @default(false)
+
   staff        Staff[]
   categories   Category[]
+  stalls       Stall[]
   products     Product[]
   customers    Customer[]
   orders       Order[]
@@ -93,6 +99,9 @@ model Business {
   auditLogs    AuditLog[]
   heldBills    HeldBill[]
   offlineTransactions OfflineTransaction[]
+  subscription         BusinessSubscription?
+  subscriptionPayments SubscriptionPayment[]
+  subscriptionEvents   SubscriptionEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -186,12 +195,35 @@ model Category {
   name       String
   sortOrder  Int      @default(0)
   products   Product[]
+  /// Which stall sells this category (Stalls feature). Products follow their category.
+  stallId    String?
+  stall      Stall?   @relation(fields: [stallId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([businessId, name])
   @@map("categories")
+}
+
+/// A counter inside one shop (e.g. "Fast Food", "Juice Stall"). Archived, never deleted, so old reports keep the name.
+model Stall {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  color      String   @default("#E8590C")
+  sortOrder  Int      @default(0)
+  isActive   Boolean  @default(true)
+  categories Category[]
+  expenses   Expense[]
+  products   Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId])
+  @@map("stalls")
 }
 
 model Product {
@@ -219,15 +251,26 @@ model Product {
   status ProductStatus @default(ACTIVE)
   imageUrl String?
 
+  /// Sizes: products with the same sizeGroup show as ONE tile on Billing ("Biryani" → Half / Full).
+  sizeGroup String?
+  sizeLabel String?
+  /// The shop's hidden "Other" item: price is typed at billing time (₹ Other button). Never listed.
+  openPrice Boolean @default(false)
+  /// Stalls feature: which stall sells this product (picked in Add / Edit product).
+  stallId String?
+  stall   Stall?  @relation(fields: [stallId], references: [id], onDelete: SetNull)
+
   orderItems        OrderItem[]
   invoiceItems      InvoiceItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([stallId])
   @@index([businessId, name])
   @@index([businessId, barcode])
   @@index([businessId, sku])
+  @@index([businessId, sizeGroup])
   @@map("products")
 }
 
@@ -409,7 +452,10 @@ model InvoiceItem {
   discount    Decimal @default(0) @db.Decimal(10, 2)
   gstPercent  Decimal @default(0) @db.Decimal(5, 2)
   lineTotal   Decimal @db.Decimal(10, 2)
+  /// Stalls feature: the stall this line was sold by, saved at billing time (category → stall).
+  stallId     String?
 
+  @@index([stallId])
   @@map("invoice_items")
 }
 
@@ -485,6 +531,9 @@ model Expense {
   date        DateTime      @default(now())
   description String?
   paymentMethod PaymentMethod
+  /// Stalls feature: which stall spent it (null = whole shop).
+  stallId     String?
+  stall       Stall?  @relation(fields: [stallId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
@@ -649,6 +698,7 @@ enum NotificationType {
   PENDING_CREDIT
   TIFFIN_EXPIRY
   INFO
+  SUBSCRIPTION
 }
 
 model Notification {
@@ -720,4 +770,142 @@ model OfflineTransaction {
   syncedAt  DateTime?
 
   @@map("offline_transactions")
+}
+
+// ============================================================================
+// BILLO SaaS SUBSCRIPTIONS (the shop's plan with Billo — not tiffin plans)
+// Prices, limits and features live in the DB and are edited from /admin/subscriptions.
+// A subscription belongs to the owner's MAIN business; extra outlets (branches) use the same plan.
+// ============================================================================
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PENDING
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum SubscriptionPaymentStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+model SubscriptionPlan {
+  id           String  @id @default(cuid())
+  slug         String  @unique
+  name         String
+  description  String?
+  monthlyPrice Int     @default(0) // rupees
+  annualPrice  Int     @default(0) // rupees
+  currency     String  @default("INR")
+  /// { "gst_billing": true, "expenses": false, ... } — any new key can be added from admin.
+  features     Json    @default("{}")
+  /// { "maxProducts": 50, "maxStaff": 0, "maxBranches": 1 } — null = unlimited.
+  limits       Json    @default("{}")
+  /// Short marketing lines shown on the pricing cards.
+  highlights   String[] @default([])
+  isActive     Boolean @default(true)
+  isPopular    Boolean @default(false)
+  /// The plan everyone falls back to when a paid plan ends (Free).
+  isFallback   Boolean @default(false)
+  displayOrder Int     @default(0)
+
+  subscriptions BusinessSubscription[] @relation("currentPlan")
+  pendingFor    BusinessSubscription[] @relation("pendingPlan")
+  payments      SubscriptionPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, displayOrder])
+  @@map("subscription_plans")
+}
+
+/// One row per account (main business) — the unique businessId prevents duplicate subscriptions.
+model BusinessSubscription {
+  id           String             @id @default(cuid())
+  businessId   String             @unique
+  business     Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  planId       String
+  plan         SubscriptionPlan   @relation("currentPlan", fields: [planId], references: [id])
+  billingCycle BillingCycle?
+  status       SubscriptionStatus @default(ACTIVE)
+  startDate    DateTime           @default(now())
+  endDate      DateTime?          // null = no end (Free)
+  trialStartDate DateTime?
+  trialEndDate   DateTime?
+  autoRenew    Boolean            @default(false) // one-time Razorpay orders: renewals are paid by the owner
+  cancelledAt  DateTime?
+  /// Downgrade waiting for the paid period to end.
+  pendingPlanId  String?
+  pendingPlan    SubscriptionPlan? @relation("pendingPlan", fields: [pendingPlanId], references: [id])
+  pendingCycle   BillingCycle?
+  /// Last expiry reminder sent (7, 3 or 0 days before) so reminders are not repeated.
+  lastReminderDays Int?
+
+  payments SubscriptionPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, endDate])
+  @@index([planId])
+  @@map("business_subscriptions")
+}
+
+model SubscriptionPayment {
+  id               String                    @id @default(cuid())
+  businessId       String
+  business         Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  subscriptionId   String?
+  subscription     BusinessSubscription?     @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  planId           String
+  plan             SubscriptionPlan          @relation(fields: [planId], references: [id])
+  billingCycle     BillingCycle
+  amount           Int                       // paise
+  currency         String                    @default("INR")
+  paymentGateway   String                    @default("razorpay")
+  gatewayOrderId   String                    @unique
+  gatewayPaymentId String?                   @unique
+  gatewaySignature String?
+  status           SubscriptionPaymentStatus @default(CREATED)
+  paymentMethod    String?
+  failureReason    String?
+  receiptNumber    String?                   @unique
+  createdByEmail   String?
+  paidAt           DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+  @@map("subscription_payments")
+}
+
+/// History + audit trail: every plan/status change, including admin actions.
+model SubscriptionEvent {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  type       String   // ACTIVATED, RENEWED, UPGRADED, DOWNGRADE_SCHEDULED, DOWNGRADED, CANCELLED, EXPIRED, TRIAL_STARTED, ADMIN_ASSIGN, ADMIN_EXTEND, ADMIN_CANCEL, PAYMENT_FAILED
+  fromPlan   String?
+  toPlan     String?
+  fromStatus String?
+  toStatus   String?
+  reason     String?
+  actorEmail String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@map("subscription_events")
 }

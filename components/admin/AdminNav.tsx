@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Tabs for the Billo team panel (/admin). */
-export function AdminNav({ active }: { active: "overview" | "users" | "shop" }) {
+export function AdminNav({ active }: { active: "overview" | "users" | "shop" | "subscriptions" }) {
   const tab = (href: string, label: string, on: boolean) => (
     <Link
       href={href}
@@ -15,6 +15,7 @@ export function AdminNav({ active }: { active: "overview" | "users" | "shop" }) 
       <span className="mr-1 rounded-lg bg-danger/10 px-2 py-1 text-xs font-extrabold uppercase tracking-wide text-danger">Billo team only</span>
       {tab("/admin", "Shops", active === "overview" || active === "shop")}
       {tab("/admin/users", "Users", active === "users")}
+      {tab("/admin/subscriptions", "Subscriptions", active === "subscriptions")}
     </nav>
   );
 }

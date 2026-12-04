@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { istDayStart, istDayEnd, istDaysAgoStart, istStartOfDateString, istEndOfDateString, istDateKey } from "@/lib/time";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
+import { getStalls, parseStall } from "@/lib/stalls/server";
+import { forStall, totalsByStall, NO_STALL } from "@/lib/stalls/split";
 
 // All ranges are India-time days (servers run in UTC).
 function resolveRange(searchParams: URLSearchParams): { start: Date; end: Date } {
@@ -25,7 +27,9 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const { start, end } = resolveRange(searchParams);
 
-    const invoices = await prisma.invoice.findMany({
+    const stallsCfg = await getStalls(session.businessId);
+    const stallId = stallsCfg.enabled ? parseStall(searchParams.get("stall"), stallsCfg.all) : null;
+    const allInvoices = await prisma.invoice.findMany({
       where: {
         businessId: session.businessId,
         createdAt: { gte: start, lte: end },
@@ -38,6 +42,15 @@ export async function GET(req: Request) {
       },
       orderBy: { createdAt: "asc" },
     });
+    const expenses = stallsCfg.enabled
+      ? await prisma.expense.findMany({ where: { businessId: session.businessId, date: { gte: start, lte: end } }, select: { amount: true, stallId: true } })
+      : [];
+    // Stalls: only the chosen stall's share of each bill (null = whole shop).
+    const invoices = forStall(allInvoices, stallId);
+    const byStall = stallsCfg.enabled ? totalsByStall(allInvoices, stallsCfg.all, expenses) : [];
+    const expensesTotal = expenses
+      .filter((e) => !stallId || (e.stallId ?? NO_STALL) === stallId)
+      .reduce((a, e) => a + Number(e.amount), 0);
 
     const totalSales = invoices.reduce((sum, i) => sum + Number(i.grandTotal), 0);
     const totalOrders = invoices.length;
@@ -89,6 +102,11 @@ export async function GET(req: Request) {
       byPayment,
       byCashier,
       dailySeries,
+      stallsEnabled: stallsCfg.enabled,
+      stalls: stallsCfg.enabled ? stallsCfg.stalls : [],
+      stall: stallId,
+      byStall,
+      expensesTotal,
     });
   } catch (err) {
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });

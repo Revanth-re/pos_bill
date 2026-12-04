@@ -6,6 +6,7 @@ import { assertPermission, PermissionError } from "@/lib/permissions";
 import bcrypt from "bcryptjs";
 import { clearFailedLogins } from "@/lib/auth/security";
 import { ensureKitchenRole } from "@/lib/db/ensureKitchenRole";
+import { checkPlanLimit, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 
 const updateSchema = z.object({
   role: z.enum(["OWNER", "MANAGER", "CASHIER", "KITCHEN"]).optional(),
@@ -38,8 +39,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       });
       if (!parsed.data.role && !parsed.data.status) return NextResponse.json({ ok: true });
     }
-    if (parsed.data.role === "KITCHEN") await ensureKitchenRole();
+    if (parsed.data.role === "KITCHEN") {
+      const biz = await prisma.business.findUnique({ where: { id: session.businessId }, select: { kitchenEnabled: true } });
+      if (!biz?.kitchenEnabled) return NextResponse.json({ error: "Turn on the Kitchen screen in Settings first." }, { status: 400 });
+      await ensureKitchenRole();
+    }
     const updates = { role: parsed.data.role, status: parsed.data.status };
+
+    // Turning someone into an active (non-owner) staff login uses one staff slot of the plan.
+    const nextRole = parsed.data.role ?? target.role;
+    const nextStatus = parsed.data.status ?? target.status;
+    const countedBefore = target.status === "ACTIVE" && target.role !== "OWNER";
+    if (!countedBefore && nextStatus === "ACTIVE" && nextRole !== "OWNER") await checkPlanLimit(session.businessId, "maxStaff");
 
     // Guard: never allow the business to end up with zero active owners.
     const demotingOwner =
@@ -61,6 +72,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     return NextResponse.json({ staff });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     if (err instanceof PermissionError) return NextResponse.json({ error: "Not permitted" }, { status: 403 });
     console.error(err);

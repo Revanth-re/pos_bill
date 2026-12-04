@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkPlanLimit, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -12,6 +13,7 @@ export async function GET() {
     const session = await requireSession();
     return NextResponse.json({ outlets: await listOutlets(session.userId, session.businessId) });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     console.error(err);
     return NextResponse.json({ error: "Unable to load outlets." }, { status: 500 });
@@ -29,6 +31,7 @@ export async function POST(req: Request) {
   try {
     const session = await requireSession();
     if (session.role !== "OWNER") return NextResponse.json({ error: "Only the owner can add outlets." }, { status: 403 });
+    await checkPlanLimit(session.businessId, "maxBranches");
     const parsed = createSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Enter the outlet name." }, { status: 400 });
     const { name, city, phone } = parsed.data;
@@ -99,6 +102,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ outlet: { businessId: created.id, name: created.name } }, { status: 201 });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     console.error(err);
     return NextResponse.json({ error: "Unable to add the outlet. Please try again." }, { status: 500 });

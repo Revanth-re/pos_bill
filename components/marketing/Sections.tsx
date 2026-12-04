@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Check, ChevronDown, Printer, MessageCircle } from "lucide-react";
-import { FAQS, FEATURES, SITE, whatsapp } from "@/lib/marketing/site";
-import { FreeOffer } from "./FreeOffer";
+import { ChevronDown, Printer, MessageCircle, Check } from "lucide-react";
+import { FAQS, FEATURES, SITE, FREE_OFFER, whatsapp } from "@/lib/marketing/site";
+import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
+import { PricingPlans } from "./PricingPlans";
 import { Icon } from "./Icon";
 
 /* ---------- Hero visual: phone running Billo + a printed token ---------- */
@@ -89,9 +90,32 @@ export function FeatureGrid({ limit }: { limit?: number }) {
   );
 }
 
-/* ---------- Free offer (replaces pricing) ---------- */
+/* ---------- Pricing: paid plans from the database, or "Billo is free" while plans are switched off ---------- */
 export function Pricing() {
-  return <FreeOffer />;
+  return SUBSCRIPTIONS_ON ? <PricingPlans /> : <FreeOffer />;
+}
+
+function FreeOffer() {
+  return (
+    <div id="free" className="mx-auto max-w-3xl rounded-3xl border border-border bg-white p-6 text-center shadow-sm sm:p-10">
+      <p className="eyebrow">Pricing</p>
+      <h2 className="mt-2 text-3xl font-extrabold text-ink sm:text-4xl">{FREE_OFFER.headline}</h2>
+      <p className="mt-3 text-4xl font-extrabold text-brand">₹0</p>
+      <ul className="mx-auto mt-6 grid max-w-xl gap-3 text-left sm:grid-cols-2">
+        {FREE_OFFER.points.map((p) => (
+          <li key={p} className="flex items-start gap-2 text-[15px] font-semibold text-ink">
+            <Check className="mt-0.5 h-5 w-5 shrink-0 text-brand" /> {p}
+          </li>
+        ))}
+      </ul>
+      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+        <Link href={SITE.registerUrl} className="btn btn-primary">Start free — create account</Link>
+        <a href={whatsapp()} target="_blank" rel="noopener" className="btn btn-ghost">
+          <MessageCircle className="h-5 w-5" /> Book free setup
+        </a>
+      </div>
+    </div>
+  );
 }
 
 /* ---------- FAQ (native details = no JS, crawlable) ---------- */
@@ -112,7 +136,7 @@ export function Faq({ items = FAQS }: { items?: readonly { q: string; a: string 
 }
 
 /* ---------- CTA band ---------- */
-export function CtaBand({ title = "Start billing faster from tomorrow morning", text = "The entire Billo app is free — every feature. We set it up at your counter — printer, menu and staff training — at ₹0 cost." }: { title?: string; text?: string }) {
+export function CtaBand({ title = "Start billing faster from tomorrow morning", text = SUBSCRIPTIONS_ON ? "Start on the free plan — billing and printing free forever. We set it up at your counter — printer, menu and staff training — free." : "Billo is free — unlimited bills, printing, udhaari and reports. We set it up at your counter — printer, menu and staff training — free." }: { title?: string; text?: string }) {
   return (
     <section className="container-x py-16">
       <div className="relative overflow-hidden rounded-3xl bg-brand-dark px-6 py-12 text-center text-white sm:px-12">

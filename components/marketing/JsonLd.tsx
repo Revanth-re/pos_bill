@@ -1,3 +1,4 @@
+import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 import { SITE, FAQS } from "@/lib/marketing/site";
 
 export function JsonLd({ data }: { data: object | object[] }) {
@@ -40,10 +41,10 @@ export const softwareLd = () => ({
   url: SITE.url,
   image: `${SITE.url}/og-billo.png`,
   publisher: { "@id": `${SITE.url}/#org` },
-  // Billo is free to use, with free setup.
-  offers: [
-    { "@type": "Offer", name: "Billo — free billing platform + free setup", price: 0, priceCurrency: "INR", url: `${SITE.url}/pricing`, availability: "https://schema.org/InStock" },
-  ],
+  // Free plan + paid plans (prices kept in step with the default plans; admin can change live prices).
+  offers: SUBSCRIPTIONS_ON
+    ? { "@type": "AggregateOffer", lowPrice: 0, highPrice: 399, priceCurrency: "INR", offerCount: 4, url: `${SITE.url}/pricing` }
+    : { "@type": "Offer", price: 0, priceCurrency: "INR", url: `${SITE.url}/pricing` },
   featureList: ["Token printing", "Bluetooth thermal printer", "Udhaari / credit khata", "Tiffin subscriptions", "GST bills", "Staff roles", "Cashier shifts", "Daily sales reports"],
 });
 

@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { assertPermission, PermissionError } from "@/lib/permissions";
-import { normalizeTopItems } from "@/lib/pos/topItems";
+import { allTopIds, normalizeTopItems } from "@/lib/pos/topItems";
 import { getMenuScope } from "@/lib/menu";
 
 // Top items live in the default printer's existing `config` JSON (next to billFormat) — no schema change.
@@ -29,11 +29,22 @@ export async function PUT(req: Request) {
 
     // Only keep products that belong to this business.
     const valid = await prisma.product.findMany({
-      where: { id: { in: topItems.productIds }, businessId: { in: (await getMenuScope(session.businessId)).ids } },
+      where: { id: { in: allTopIds(topItems) }, businessId: { in: (await getMenuScope(session.businessId)).ids } },
       select: { id: true },
     });
     const validIds = new Set(valid.map((p) => p.id));
     topItems.productIds = topItems.productIds.filter((id) => validIds.has(id));
+    // Per-stall lists: only this shop's stalls, only valid products.
+    if (topItems.byStall) {
+      const stalls = await prisma.stall.findMany({ where: { businessId: session.businessId, id: { in: Object.keys(topItems.byStall) } }, select: { id: true } });
+      const stallIds = new Set(stalls.map((s) => s.id));
+      const byStall: Record<string, string[]> = {};
+      for (const [sid, ids] of Object.entries(topItems.byStall)) {
+        const kept = ids.filter((id) => validIds.has(id));
+        if (stallIds.has(sid) && kept.length) byStall[sid] = kept;
+      }
+      topItems.byStall = Object.keys(byStall).length ? byStall : undefined;
+    }
 
     const existing = await prisma.printer.findFirst({ where: { businessId: session.businessId, isDefault: true } });
     const config = { ...((existing?.config ?? {}) as unknown as Record<string, unknown>), topItems } as unknown as Prisma.InputJsonValue;

@@ -1,10 +1,13 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 export interface CategoryOption {
   id: string;
   name: string;
+  /** Stall tabs show a coloured dot. */
+  color?: string;
 }
 
 export const TOP_TAB = "__top";
@@ -21,8 +24,13 @@ export function CategoryTabs({
   /** Show the owner's "Top" items tab first. */
   showTop?: boolean;
 }) {
+  // When "★ Top" appears after the first paint, the browser re-snaps to "All" and hides Top off-screen — scroll back to the start.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showTop && row.current) row.current.scrollLeft = 0;
+  }, [showTop]);
   return (
-    <div className="no-select flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scroll-px-1 scrollbar-none snap-x">
+    <div ref={row} className="no-select flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scroll-px-1 scrollbar-none snap-x">
       {showTop && (
         <button
           onClick={() => onSelect(TOP_TAB)}
@@ -58,6 +66,7 @@ export function CategoryTabs({
               : "bg-surface text-ink-soft border-border hover:border-brand/40 hover:text-ink"
           )}
         >
+          {c.color && <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: c.color, boxShadow: "0 0 0 2px #fff" }} />}
           {c.name}
         </button>
       ))}

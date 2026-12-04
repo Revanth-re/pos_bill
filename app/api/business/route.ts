@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { assertPermission, PermissionError } from "@/lib/permissions";
+import { checkFeatureAccess, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 
 const businessSchema = z.object({
   name: z.string().min(1).max(120).optional(),
@@ -15,6 +16,7 @@ const businessSchema = z.object({
   igstPercent: z.number().min(0).max(28).optional(),
   invoicePrefix: z.string().min(1).max(10).optional(),
   language: z.enum(["en", "hi", "ta", "te", "kn", "ml", "mr", "bn", "gu", "pa"]).optional(),
+  kitchenEnabled: z.boolean().optional(),
 });
 
 /** Tax settings the billing screen caches, so bill totals are exact even offline. */
@@ -35,6 +37,7 @@ export async function GET() {
       },
     });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     console.error(err);
     return NextResponse.json({ error: "Unable to load settings." }, { status: 500 });
@@ -49,6 +52,14 @@ export async function PATCH(req: Request) {
     const parsed = businessSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid settings", issues: parsed.error.flatten() }, { status: 400 });
+    }
+
+    // Adding / changing the GSTIN (GST invoices) needs a plan with GST billing.
+    if (parsed.data.gstin && parsed.data.gstin.trim()) {
+      const cur = await prisma.business.findUnique({ where: { id: session.businessId }, select: { gstin: true } });
+      if ((cur?.gstin ?? "").trim().toUpperCase() !== parsed.data.gstin.trim().toUpperCase()) {
+        await checkFeatureAccess(session.businessId, "gst_billing");
+      }
     }
 
     const business = await prisma.business.update({
@@ -70,6 +81,7 @@ export async function PATCH(req: Request) {
     revalidateTag(`business-${session.businessId}`, { expire: 0 }); // app shell shows the new name/language now
     return NextResponse.json({ business });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     if (err instanceof PermissionError) return NextResponse.json({ error: "Not permitted" }, { status: 403 });
     console.error(err);

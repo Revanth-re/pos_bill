@@ -4,8 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, User } from "lucide-react";
 import { SupportButton } from "./SupportButton";
+import { useTr } from "@/lib/i18n/useTr";
 
 export function TopBar({ businessName }: { businessName: string }) {
+  const tr = useTr();
   const pathname = usePathname();
 
   // The billing/POS screen has its own dense header (search, connection
@@ -26,7 +28,7 @@ export function TopBar({ businessName }: { businessName: string }) {
       <Link
         href="/profile"
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-dark"
-        aria-label="Profile"
+        aria-label={tr("Profile")}
       >
         <User className="h-5 w-5" />
       </Link>

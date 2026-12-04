@@ -20,6 +20,19 @@ interface Summary {
   expectedCash: number;
 }
 
+interface StallRow {
+  id: string;
+  name: string;
+  color: string;
+  sales: number;
+  bills: number;
+  cash: number;
+  upi: number;
+  card: number;
+  credit: number;
+  expenses: number;
+}
+
 interface Closing extends Summary {
   actualCash: number;
   cashDifference: number;
@@ -34,6 +47,7 @@ export function DayClosingScreen() {
   const [actualCash, setActualCash] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [byStall, setByStall] = useState<StallRow[]>([]);
 
   useEffect(() => {
     fetch("/api/day-closing")
@@ -42,8 +56,10 @@ export function DayClosingScreen() {
         if (d.closed) {
           setClosed(true);
           setClosing(d.closing);
+          setByStall(d.byStall ?? []);
         } else {
           setSummary(d.summary);
+          setByStall(d.summary?.byStall ?? []);
         }
       })
       .finally(() => setLoading(false));
@@ -162,6 +178,34 @@ export function DayClosingScreen() {
           </div>
         )}
       </div>
+
+      {byStall.length > 0 && (
+        <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
+          <p className="mb-2 font-extrabold text-ink">Per stall today</p>
+          <div className="space-y-3">
+            {byStall.map((r) => (
+              <div key={r.id} className="rounded-xl border-l-4 bg-paper px-3 py-2" style={{ borderColor: r.color }}>
+                <div className="flex items-center justify-between font-extrabold">
+                  <span>{r.name}</span>
+                  <span className="tabular">{formatINR(r.sales)}</span>
+                </div>
+                <div className="mt-1 grid grid-cols-3 gap-1 text-xs text-muted">
+                  <span>Cash <b className="block text-sm tabular text-ink">{formatINR(r.cash)}</b></span>
+                  <span>UPI <b className="block text-sm tabular text-ink">{formatINR(r.upi)}</b></span>
+                  <span>Expenses <b className="block text-sm tabular text-ink">{formatINR(r.expenses)}</b></span>
+                </div>
+                {(r.card > 0 || r.credit > 0) && (
+                  <p className="mt-1 text-xs text-muted">Card {formatINR(r.card)} · Credit {formatINR(r.credit)}</p>
+                )}
+                <p className="mt-1 text-xs font-semibold text-ink-soft">
+                  Cash minus expenses: <span className="tabular">{formatINR(r.cash - r.expenses)}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted">Mixed bills are split by item. Expenses with no stall count for the whole shop.</p>
+        </div>
+      )}
 
       {error && (
         <p className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>

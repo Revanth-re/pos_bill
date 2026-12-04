@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { istDayStart } from "@/lib/time";
 import { prisma } from "@/lib/db/prisma";
@@ -10,6 +11,11 @@ import { RatingPrompt } from "@/components/dashboard/RatingPrompt";
 import { AddProductsNudge } from "@/components/dashboard/AddProductsNudge";
 import { getMenuScope } from "@/lib/menu";
 import { pendingRatingMilestone } from "@/lib/rating";
+import Link from "next/link";
+import { getStalls } from "@/lib/stalls/server";
+import { totalsByStall } from "@/lib/stalls/split";
+import { trPhrase } from "@/lib/i18n/phrases";
+import type { LanguageCode } from "@/lib/i18n/translations";
 
 // "Today" = India-time day (servers run in UTC).
 const startOfToday = () => istDayStart();
@@ -17,11 +23,12 @@ const startOfToday = () => istDayStart();
 export default async function DashboardPage() {
   const session = await requireSession();
   const since = startOfToday();
+  const lang = ((await prisma.business.findUnique({ where: { id: session.businessId }, select: { language: true } }))?.language ?? "en") as LanguageCode;
 
   const [todayInvoices, lowStockProducts, outstandingCredit, activeSubs, insights, todayExpenses] = await Promise.all([
     prisma.invoice.findMany({
       where: { businessId: session.businessId, createdAt: { gte: since }, status: { notIn: ["CANCELLED", "REFUNDED"] } },
-      include: { payments: { select: { method: true, amount: true } }, items: { select: { productName: true, quantity: true } } },
+      include: { payments: { select: { method: true, amount: true } }, items: { select: { productName: true, quantity: true, lineTotal: true, stallId: true } } },
     }),
     prisma.product.findMany({
       where: { businessId: session.businessId, trackInventory: true, status: "ACTIVE" },
@@ -55,6 +62,16 @@ export default async function DashboardPage() {
     getMenuScope(session.businessId).then((m) => prisma.product.count({ where: { businessId: { in: m.ids } } })),
   ]);
   const canAddProducts = can(session.role, "products.edit");
+  // Stalls: today's sales / cash / UPI per stall
+  const stallsCfg = await getStalls(session.businessId);
+  const byStall =
+    stallsCfg.enabled && stallsCfg.stalls.length
+      ? totalsByStall(
+          todayInvoices,
+          stallsCfg.all,
+          await prisma.expense.findMany({ where: { businessId: session.businessId, date: { gte: since } }, select: { amount: true, stallId: true } })
+        )
+      : [];
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-4 lg:p-6">
@@ -74,6 +91,26 @@ export default async function DashboardPage() {
         quickInsights={quickInsights}
         todayExpenses={formatINR(Number(todayExpenses._sum.amount ?? 0))}
       />
+
+      {byStall.length > 0 && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-lg font-extrabold text-ink">{trPhrase("Today by stall", lang)}</h2>
+            <Link href="/sales" className="flex items-center gap-0.5 text-sm font-bold text-brand">{trPhrase("Details", lang)} <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link>
+          </div>
+          <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+            {byStall.map((r) => (
+              <div key={r.id} className="rounded-2xl p-4 text-white shadow-sm" style={{ background: r.color }}>
+                <p className="text-sm font-bold opacity-90">{r.name}</p>
+                <p className="text-2xl font-extrabold tabular">{formatINR(r.sales)}</p>
+                <p className="text-xs opacity-90">
+                  {r.bills} {trPhrase("bills", lang)} · {trPhrase("Cash", lang)} {formatINR(r.cash).replace(/\.00$/, "")} · UPI {formatINR(r.upi).replace(/\.00$/, "")}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <DashboardCharts />
       {ratingMilestone && <RatingPrompt milestone={ratingMilestone} />}

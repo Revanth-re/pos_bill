@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkFeatureAccess, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 import { istDayStart, istDaysAgoStart } from "@/lib/time";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -11,6 +12,8 @@ const expenseSchema = z.object({
   date: z.string().datetime().optional(),
   description: z.string().max(300).optional(),
   paymentMethod: z.enum(["CASH", "UPI", "CARD", "CREDIT"]),
+  /** Stalls feature: which stall spent it (omit / null = whole shop). */
+  stallId: z.string().min(1).nullable().optional(),
 });
 
 function rangeStart(range: string | null): Date | undefined {
@@ -41,6 +44,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({ expenses });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     console.error(err);
     return NextResponse.json({ error: "Unable to load expenses." }, { status: 500 });
@@ -52,6 +56,7 @@ export async function POST(req: Request) {
     const session = await requireSession();
     assertPermission(session.role, "expenses.manage");
 
+    await checkFeatureAccess(session.businessId, "expenses");
     const parsed = expenseSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid expense", issues: parsed.error.flatten() }, { status: 400 });
@@ -61,6 +66,10 @@ export async function POST(req: Request) {
       where: { id: parsed.data.categoryId, businessId: session.businessId },
     });
     if (!category) return NextResponse.json({ error: "Category not found" }, { status: 404 });
+    if (parsed.data.stallId) {
+      const stall = await prisma.stall.findFirst({ where: { id: parsed.data.stallId, businessId: session.businessId } });
+      if (!stall) return NextResponse.json({ error: "Stall not found" }, { status: 404 });
+    }
 
     const expense = await prisma.expense.create({
       data: {
@@ -70,6 +79,7 @@ export async function POST(req: Request) {
         date: parsed.data.date ? new Date(parsed.data.date) : new Date(),
         description: parsed.data.description,
         paymentMethod: parsed.data.paymentMethod,
+        stallId: parsed.data.stallId ?? null,
       },
       include: { category: true },
     });
@@ -87,6 +97,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ expense }, { status: 201 });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     if (err instanceof PermissionError) return NextResponse.json({ error: "Not permitted" }, { status: 403 });
     console.error(err);

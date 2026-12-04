@@ -61,7 +61,7 @@ export default async function CityPage({ params }: { params: Promise<{ city: str
         </div>
       </section>
       <section className="bg-white py-16"><div className="container-x"><SectionHead title={`Why ${c.name} restaurants choose Billo`} /><FeatureGrid limit={6} /></div></section>
-      <section className="container-x py-16"><SectionHead eyebrow="Free for your shop" title="Free platform. Free setup. Free demo." /><Pricing /></section>
+      <section className="container-x py-16"><Pricing /></section>
       <section className="bg-white py-16"><div className="container-x"><SectionHead title="FAQ" /><Faq items={faqs} /></div></section>
       <section className="container-x pt-14 text-center">
         <p className="text-sm font-semibold text-muted">Billo in {c.name} for</p>

@@ -17,7 +17,9 @@ import { widthTestBytes } from "@/lib/printing/escpos";
 import { imageFileToLogo } from "@/lib/printing/logo";
 import { BILL_LANGUAGES, billLabels } from "@/lib/printing/billLabels";
 import { toast } from "@/stores/toastStore";
+import { Toggle } from "@/components/ui/Toggle";
 import { cn } from "@/lib/utils";
+import { useTr } from "@/lib/i18n/useTr";
 
 /** Sample item names (Idly, Masala Dosa, Filter Coffee) for the preview in each bill language. */
 const SAMPLE_LOCAL_NAMES: Record<string, string[]> = {
@@ -62,6 +64,7 @@ export function BillFormatSettings({
   gstin: string | null;
   canEdit: boolean;
 }) {
+  const tr = useTr();
   const [format, setFormat] = useState<BillFormat>(initial);
   const [savedFormat, setSavedFormat] = useState<BillFormat>(initial);
   const [saving, setSaving] = useState(false);
@@ -85,7 +88,7 @@ export function BillFormatSettings({
       const logo = await imageFileToLogo(file);
       setFormat((f) => ({ ...f, logo, showLogo: true }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't use this image.");
+      toast.error(e instanceof Error ? e.message : tr("Couldn't use this image."));
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
@@ -105,13 +108,13 @@ export function BillFormatSettings({
           body: JSON.stringify({ format: toSave }),
         });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body.error ?? "Couldn't save the bill format.");
+        if (!res.ok) throw new Error(body.error ?? tr("Couldn't save the bill format."));
         cacheBillFormat(body.format);
         setSavedFormat(toSave);
         setSaveError(false);
       } catch (e) {
         setSaveError(true);
-        toast.error(e instanceof Error ? e.message : "Couldn't save the bill format.");
+        toast.error(e instanceof Error ? e.message : tr("Couldn't save the bill format."));
       } finally {
         setSaving(false);
       }
@@ -124,10 +127,10 @@ export function BillFormatSettings({
       cacheBillFormat(format); // print exactly what's on screen
       if (!(await reconnectSavedPrinter())) await choosePrinter();
       await getPrinterAdapter(format.paper === "80" ? "THERMAL_80MM" : "THERMAL_58MM").print({ ...sample, copyLabel: "TEST PRINT" });
-      toast.success("Test bill printed");
+      toast.success(tr("Test bill printed"));
     } catch (e) {
       const err = e as { name?: string; message?: string };
-      if (err.name !== "NotFoundError") toast.error(err.message || "Couldn't print.");
+      if (err.name !== "NotFoundError") toast.error(tr(err.message || "Couldn't print."));
     } finally {
       cacheBillFormat(savedFormat);
     }
@@ -137,10 +140,10 @@ export function BillFormatSettings({
     try {
       if (!(await reconnectSavedPrinter())) await choosePrinter();
       await writeToPrinter(widthTestBytes(format.paper));
-      toast.success("Width test printed — pick the last number that fits on one line");
+      toast.success(tr("Width test printed — pick the last number that fits on one line"));
     } catch (e) {
       const err = e as { name?: string; message?: string };
-      if (err.name !== "NotFoundError") toast.error(err.message || "Couldn't print.");
+      if (err.name !== "NotFoundError") toast.error(tr(err.message || "Couldn't print."));
     }
   }
 
@@ -149,7 +152,7 @@ export function BillFormatSettings({
       <div className="min-w-0 space-y-5">
         {/* Templates */}
         <div>
-          <p className="field-label">Template</p>
+          <p className="field-label">{tr("Template")}</p>
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
             {TEMPLATES.map((t) => {
               const active = format.template === t.id;
@@ -170,8 +173,8 @@ export function BillFormatSettings({
                       <Check className="h-3 w-3 text-white" />
                     </span>
                   )}
-                  <p className="pr-6 text-sm font-bold text-ink">{t.name}</p>
-                  <p className="mt-0.5 text-xs text-muted">{t.description}</p>
+                  <p className="pr-6 text-sm font-bold text-ink">{tr(t.name)}</p>
+                  <p className="mt-0.5 text-xs text-muted">{tr(t.description)}</p>
                 </button>
               );
             })}
@@ -180,7 +183,7 @@ export function BillFormatSettings({
 
         {/* Bill language */}
         <div>
-          <label className="field-label" htmlFor="bill-language">Bill language</label>
+          <label className="field-label" htmlFor="bill-language">{tr("Bill language")}</label>
           <select
             id="bill-language"
             className="field"
@@ -202,8 +205,7 @@ export function BillFormatSettings({
             ))}
           </select>
           <p className="mt-1 text-xs text-muted">
-            Words like Bill, Item, Total print in this language. Item names print in your language when the product has a
-            &quot;Name on bill&quot; (Products → edit). English is fastest; other languages print as a picture and take a little longer.
+            {tr("Words like Bill, Item, Total print in this language. English is fastest; other languages print as a picture and take a little longer.")}
           </p>
         </div>
 
@@ -231,7 +233,27 @@ export function BillFormatSettings({
             onChange={(v) => set("tokenSize", v as BillFormat["tokenSize"])}
           />
           <div className="sm:col-span-2">
-            <p className="mb-1.5 text-sm font-semibold text-ink-soft">Printer line width (characters)</p>
+            <Segment
+              label="After payment"
+              value={format.printMode}
+              disabled={!canEdit}
+              options={[
+                { value: "always", label: "Print bill" },
+                { value: "ask", label: "Ask first" },
+                { value: "never", label: "Don't print" },
+              ]}
+              onChange={(v) => set("printMode", v as BillFormat["printMode"])}
+            />
+            <p className="mt-1.5 text-xs text-muted">
+              {tr(format.printMode === "never"
+                ? "Cash / UPI just saves the bill — no paper. Good for tea, juice and small bills. Reprint any time from Bills."
+                : format.printMode === "ask"
+                ? "The bill is saved and the Print button shows — print only when the customer wants it."
+                : "Every bill prints as soon as you tap Cash or UPI.")}
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <p className="mb-1.5 text-sm font-semibold text-ink-soft">{tr("Printer line width (characters)")}</p>
             <div className="flex flex-wrap items-center gap-2">
               {(format.paper === "58" ? [0, 31, 30, 29, 28] : [0, 46, 44, 42]).map((n) => (
                 <button
@@ -244,43 +266,52 @@ export function BillFormatSettings({
                     (format.charsPerLine || 0) === n ? "border-brand bg-brand-soft text-brand-dark" : "border-border text-ink-soft"
                   )}
                 >
-                  {n === 0 ? `Standard (${format.paper === "58" ? 32 : 48})` : n}
+                  {n === 0 ? tr("Standard ({n})", { n: format.paper === "58" ? 32 : 48 }) : n}
                 </button>
               ))}
               <Button variant="secondary" size="sm" onClick={widthTest}>
-                <Printer className="h-4 w-4" /> Width test
+                <Printer className="h-4 w-4" /> {tr("Width test")}
               </Button>
             </div>
             <p className="mt-1.5 text-xs text-muted">
-              Bill lines breaking or columns not straight? Tap <b>Width test</b>, see the last number that fits on one line, and pick that number here.
+              {tr("Bill lines breaking or columns not straight? Tap Width test, see the last number that fits on one line, and pick that number here.")}
             </p>
           </div>
         </div>
 
         {/* Logo */}
         <div>
-          <p className="field-label">Shop logo</p>
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3">
-            <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-border">
-              {format.logo ? (
-                <img src={format.logo.preview} alt="Logo on bill" className="max-h-14 max-w-[88px] object-contain" style={{ imageRendering: "pixelated" }} />
-              ) : (
-                <ImagePlus className="h-6 w-6 text-muted" />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-ink">{format.logo ? "Logo added" : "Add your restaurant / hotel logo"}</p>
-              <p className="text-xs text-muted">Prints small in black & white at the top of every bill.</p>
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="secondary" disabled={!canEdit} onClick={() => fileRef.current?.click()}>
-                  <ImagePlus className="h-4 w-4" /> {format.logo ? "Change" : "Upload"}
-                </Button>
-                {format.logo && (
-                  <Button size="sm" variant="ghost" disabled={!canEdit} onClick={() => set("logo", null)}>
-                    <Trash2 className="h-4 w-4" /> Remove
-                  </Button>
+          <p className="field-label">{tr("Shop logo")}</p>
+          <div className="rounded-xl border border-border bg-surface p-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => fileRef.current?.click()}
+                aria-label={format.logo ? tr("Change") : tr("Upload")}
+                className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-brand/40 bg-brand-soft"
+                style={{ width: 64, height: 64 }}
+              >
+                {format.logo ? (
+                  <img src={format.logo.preview} alt="Logo on bill" style={{ maxWidth: 56, maxHeight: 56, objectFit: "contain", imageRendering: "pixelated", background: "#fff" }} />
+                ) : (
+                  <ImagePlus className="h-7 w-7 text-brand" />
                 )}
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink">{format.logo ? tr("Logo added") : tr("Add your restaurant / hotel logo")}</p>
+                <p className="mt-0.5 text-xs text-muted">{tr("Prints small in black & white at the top of every bill.")}</p>
               </div>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <Button size="sm" variant="secondary" className="flex-1" disabled={!canEdit} onClick={() => fileRef.current?.click()}>
+                <ImagePlus className="h-4 w-4" /> {format.logo ? tr("Change") : tr("Upload")}
+              </Button>
+              {format.logo && (
+                <Button size="sm" variant="ghost" className="flex-1" disabled={!canEdit} onClick={() => set("logo", null)}>
+                  <Trash2 className="h-4 w-4" /> {tr("Remove")}
+                </Button>
+              )}
             </div>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void onLogoFile(e.target.files?.[0])} />
           </div>
@@ -288,14 +319,14 @@ export function BillFormatSettings({
 
         {/* Show / hide */}
         <div>
-          <p className="field-label">Show on bill</p>
+          <p className="field-label">{tr("Show on bill")}</p>
           <div className="overflow-hidden rounded-xl border border-border">
             {OPTIONS.map((o) => (
               <label
                 key={o.key}
                 className={cn("flex min-h-12 cursor-pointer items-center justify-between gap-3 border-b border-border px-3 last:border-b-0", !canEdit && "cursor-not-allowed opacity-70")}
               >
-                <span className="text-sm font-medium text-ink">{o.label}</span>
+                <span className="text-sm font-medium text-ink">{tr(o.label)}</span>
                 <Switch checked={format[o.key]} disabled={!canEdit} onChange={(v) => set(o.key, v)} />
               </label>
             ))}
@@ -305,45 +336,45 @@ export function BillFormatSettings({
         {/* Notes */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="field-label">Header line</label>
-            <input className="field" maxLength={120} disabled={!canEdit} value={format.headerNote} onChange={(e) => set("headerNote", e.target.value)} placeholder="e.g. Pure Veg · Since 1998" />
+            <label className="field-label">{tr("Header line")}</label>
+            <input className="field" maxLength={120} disabled={!canEdit} value={format.headerNote} onChange={(e) => set("headerNote", e.target.value)} placeholder={tr("e.g. Pure Veg · Since 1998")} />
           </div>
           <div>
-            <label className="field-label">Footer line</label>
-            <input className="field" maxLength={120} disabled={!canEdit} value={format.footerNote} onChange={(e) => set("footerNote", e.target.value)} placeholder="e.g. Thank you, visit again!" />
+            <label className="field-label">{tr("Footer line")}</label>
+            <input className="field" maxLength={120} disabled={!canEdit} value={format.footerNote} onChange={(e) => set("footerNote", e.target.value)} placeholder={tr("e.g. Thank you, visit again!")} />
           </div>
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Button variant="secondary" className="sm:flex-1" onClick={testPrint}>
-            <Printer className="h-4 w-4" /> Test print
+            <Printer className="h-4 w-4" /> {tr("Test print")}
           </Button>
           {canEdit && (
             <Button variant="ghost" onClick={() => setFormat({ ...DEFAULT_FORMAT, logo: format.logo })}>
-              <RotateCcw className="h-4 w-4" /> Reset
+              <RotateCcw className="h-4 w-4" /> {tr("Reset")}
             </Button>
           )}
         </div>
         {canEdit && (
           <p className={cn("flex items-center gap-1.5 text-xs font-medium", saveError ? "text-danger" : "text-muted")} aria-live="polite">
             {saveError && !saving ? (
-              "Not saved — check your internet and change again"
+              tr("Not saved — check your internet and change again")
             ) : saving || dirty ? (
-              "Saving…"
+              tr("Saving…")
             ) : (
               <>
-                <Check className="h-3.5 w-3.5 text-success" /> Saved automatically for all devices
+                <Check className="h-3.5 w-3.5 text-success" /> {tr("Saved automatically for all devices")}
               </>
             )}
           </p>
         )}
-        {!canEdit && <p className="text-xs text-muted">Only the owner can change the bill format.</p>}
+        {!canEdit && <p className="text-xs text-muted">{tr("Only the owner can change the bill format.")}</p>}
       </div>
 
       {/* Live preview */}
       <div className="min-w-0 lg:sticky lg:top-6 lg:self-start">
         <p className="field-label flex items-center justify-between">
-          Live preview <span className="text-xs font-medium text-muted">{format.paper} mm</span>
+          {tr("Live preview")} <span className="text-xs font-medium text-muted">{format.paper} mm</span>
         </p>
         <div className="rounded-2xl bg-paper p-4 ring-1 ring-border">
           <ReceiptPreview data={sample} format={format} />
@@ -354,26 +385,7 @@ export function BillFormatSettings({
 }
 
 function Switch({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200",
-        checked ? "bg-brand" : "bg-border-strong"
-      )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200",
-          checked ? "translate-x-[22px]" : "translate-x-0.5"
-        )}
-      />
-    </button>
-  );
+  return <Toggle checked={checked} onChange={onChange} disabled={disabled} />;
 }
 
 function Segment({
@@ -389,9 +401,10 @@ function Segment({
   onChange: (v: string) => void;
   disabled?: boolean;
 }) {
+  const tr = useTr();
   return (
     <div>
-      <p className="field-label">{label}</p>
+      <p className="field-label">{tr(label)}</p>
       <div className="flex rounded-xl border border-border bg-paper p-1">
         {options.map((o) => (
           <button
@@ -404,7 +417,7 @@ function Segment({
               value === o.value ? "bg-surface text-brand-dark shadow-sm" : "text-muted hover:text-ink"
             )}
           >
-            {o.label}
+            {tr(o.label)}
           </button>
         ))}
       </div>

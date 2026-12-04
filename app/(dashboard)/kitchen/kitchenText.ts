@@ -4,7 +4,7 @@ import type { LanguageCode } from "@/lib/i18n/translations";
 type Key =
   | "kitchen" | "new" | "cooking" | "ready" | "startCooking" | "markReady" | "served" | "toCook"
   | "min" | "dineIn" | "takeaway" | "token" | "soundOn" | "soundOff" | "noOrders" | "noOrdersSub"
-  | "itemsToMake" | "servedRecent" | "logout" | "reconnecting" | "loading" | "back" | "empty";
+  | "itemsToMake" | "servedRecent" | "logout" | "reconnecting" | "loading" | "back" | "empty" | "cookLane" | "readyLane";
 
 const T: Record<Key, Record<LanguageCode, string>> = {
   kitchen: { en: "Kitchen", hi: "किचन", ta: "சமையலறை", te: "కిచెన్", kn: "ಅಡುಗೆಮನೆ", ml: "അടുക്കള", mr: "किचन", bn: "রান্নাঘর", gu: "રસોડું", pa: "ਰਸੋਈ" },
@@ -29,6 +29,8 @@ const T: Record<Key, Record<LanguageCode, string>> = {
   reconnecting: { en: "Reconnecting…", hi: "जुड़ रहा है…", ta: "இணைக்கிறது…", te: "కనెక్ట్ అవుతోంది…", kn: "ಸಂಪರ್ಕಿಸುತ್ತಿದೆ…", ml: "കണക്റ്റ് ചെയ്യുന്നു…", mr: "जोडत आहे…", bn: "সংযোগ হচ্ছে…", gu: "જોડાઈ રહ્યું છે…", pa: "ਜੁੜ ਰਿਹਾ ਹੈ…" },
   loading: { en: "Loading orders…", hi: "ऑर्डर लोड हो रहे हैं…", ta: "ஆர்டர்கள் ஏற்றுகிறது…", te: "ఆర్డర్లు లోడ్ అవుతున్నాయి…", kn: "ಆರ್ಡರ್ ಲೋಡ್ ಆಗುತ್ತಿದೆ…", ml: "ഓർഡറുകൾ ലോഡ് ചെയ്യുന്നു…", mr: "ऑर्डर लोड होत आहेत…", bn: "অর্ডার লোড হচ্ছে…", gu: "ઓર્ડર લોડ થાય છે…", pa: "ਆਰਡਰ ਲੋਡ ਹੋ ਰਹੇ ਹਨ…" },
   back: { en: "Back", hi: "वापस", ta: "பின்", te: "వెనక్కి", kn: "ಹಿಂದೆ", ml: "തിരികെ", mr: "मागे", bn: "পিছনে", gu: "પાછું", pa: "ਵਾਪਸ" },
+  cookLane: { en: "To cook", hi: "बनाने हैं", ta: "சமைக்க வேண்டியவை", te: "వండాల్సినవి", kn: "ಮಾಡಬೇಕಾದವು", ml: "ഉണ്ടാക്കാനുള്ളവ", mr: "बनवायचे", bn: "রান্না বাকি", gu: "બનાવવાના", pa: "ਬਣਾਉਣੇ ਹਨ" },
+  readyLane: { en: "Ready to serve", hi: "तैयार – दे दो", ta: "தயார் – கொடுக்கலாம்", te: "రెడీ – ఇవ్వండి", kn: "ಸಿದ್ಧ – ಕೊಡಿ", ml: "തയ്യാർ – നൽകുക", mr: "तयार – द्या", bn: "তৈরি – দিন", gu: "તૈયાર – આપો", pa: "ਤਿਆਰ – ਦਿਓ" },
   empty: { en: "Nothing here", hi: "यहाँ कुछ नहीं", ta: "இங்கே ஒன்றுமில்லை", te: "ఇక్కడ ఏమీ లేదు", kn: "ಇಲ್ಲಿ ಏನೂ ಇಲ್ಲ", ml: "ഇവിടെ ഒന്നുമില്ല", mr: "इथे काही नाही", bn: "এখানে কিছু নেই", gu: "અહીં કંઈ નથી", pa: "ਇੱਥੇ ਕੁਝ ਨਹੀਂ" },
 };
 

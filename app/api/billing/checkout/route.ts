@@ -17,6 +17,18 @@ import { calculateBillTotals, validatePaymentSum } from "@/lib/billing/calculate
  * including inventory deductions and credit ledger updates. Steps below are
  * numbered to match the spec.
  */
+type WithStall = {
+  stallId?: string | null;
+  stall?: { businessId: string } | null;
+  category?: { stallId: string | null; stall: { businessId: string } | null } | null;
+};
+/** The line's stall: the product's own stall (Add / Edit product), else its category's — only this shop's stalls. */
+function stallFor(p: WithStall | undefined, businessId: string): string | null {
+  if (p?.stallId && p.stall?.businessId === businessId) return p.stallId;
+  const c = p?.category;
+  return c?.stallId && c.stall?.businessId === businessId ? c.stallId : null;
+}
+
 export async function POST(req: Request) {
   try {
     const session = await requireSession();
@@ -52,6 +64,7 @@ export async function POST(req: Request) {
     const [products, customer] = await Promise.all([
       prisma.product.findMany({
         where: { id: { in: productIds }, businessId: { in: menuIds } },
+        include: { stall: { select: { businessId: true } }, category: { select: { stallId: true, stall: { select: { businessId: true } } } } },
       }),
       input.customerId
         ? prisma.customer.findFirst({ where: { id: input.customerId, businessId: session.businessId } })
@@ -63,7 +76,16 @@ export async function POST(req: Request) {
     if (input.customerId && !customer) {
       return NextResponse.json({ error: "Customer not found" }, { status: 422 });
     }
+    // "Other" item (₹ Other): its price is typed at the counter — one line, price required.
     const productsById = new Map(products.map((p) => [p.id, p]));
+    for (const item of input.items) {
+      const p = productsById.get(item.productId)!;
+      if (!p.openPrice) continue;
+      if (!item.price || input.items.filter((i) => i.productId === p.id).length > 1) {
+        return NextResponse.json({ error: "Enter the amount for Other." }, { status: 422 });
+      }
+      productsById.set(p.id, { ...p, sellingPrice: new Prisma.Decimal(item.price) });
+    }
 
     const result = await prisma.$transaction(async (tx) => {
 
@@ -136,6 +158,8 @@ export async function POST(req: Request) {
               discount: l.lineDiscount,
               gstPercent: l.gstPercent,
               lineTotal: l.lineTotal,
+              // Stalls: remember which counter sold this line (only this shop's own stalls).
+              stallId: stallFor(productsById.get(l.productId), session.businessId),
             })),
           },
         },

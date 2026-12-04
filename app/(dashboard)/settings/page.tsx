@@ -1,3 +1,5 @@
+import { trPhrase } from "@/lib/i18n/phrases";
+import type { LanguageCode } from "@/lib/i18n/translations";
 import { requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { PrinterSettings } from "./PrinterSettings";
@@ -10,13 +12,30 @@ import { normalizeFormat } from "@/lib/printing/billFormat";
 import { TopItemsSettings } from "@/components/dashboard/TopItemsSettings";
 import { normalizeTopItems } from "@/lib/pos/topItems";
 import { can } from "@/lib/permissions";
+import { KitchenSettings } from "@/components/dashboard/KitchenSettings";
+import { StallsSettings } from "@/components/dashboard/StallsSettings";
+import { getStalls } from "@/lib/stalls/server";
 
 export default async function SettingsPage() {
   const session = await requireSession();
-  const [business, printer] = await Promise.all([
+  const [business, printer, kitchenStaff, stallsCfg, stallCats, stallProducts] = await Promise.all([
     prisma.business.findUniqueOrThrow({ where: { id: session.businessId } }),
     prisma.printer.findFirst({ where: { businessId: session.businessId, isDefault: true } }),
+    prisma.staff.count({ where: { businessId: session.businessId, role: "KITCHEN", status: "ACTIVE" } }),
+    getStalls(session.businessId),
+    prisma.category.findMany({ where: { businessId: session.businessId }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, stallId: true } }),
+    // Safe if the Prisma client is older than the products.stallId column (run `npx prisma generate`).
+    prisma.product
+      .groupBy({ by: ["stallId"], where: { businessId: session.businessId, status: "ACTIVE", openPrice: false }, _count: { _all: true } })
+      .catch((e) => {
+        console.error("Stall product counts failed — run `npx prisma generate` and `npx prisma migrate deploy`.", e?.message);
+        return [] as { stallId: string | null; _count: { _all: number } }[];
+      }),
   ]);
+  const productCounts = Object.fromEntries(stallProducts.filter((g) => g.stallId).map((g) => [g.stallId as string, g._count._all]));
+  const unassignedProducts = stallProducts.find((g) => !g.stallId)?._count._all ?? 0;
+
+  const tr = (text: string) => trPhrase(text, business.language as LanguageCode);
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5 p-4 lg:p-6">
@@ -41,8 +60,8 @@ export default async function SettingsPage() {
       </section>
 
       <section id="top-items" className="card p-4 sm:p-5">
-        <h2 className="mb-1 text-lg font-bold text-ink">Top items</h2>
-        <p className="mb-4 text-sm text-muted">Pick the products you sell most. They open first on the Billing screen as big cards — tap and print, no searching.</p>
+        <h2 className="mb-1 text-lg font-bold text-ink">{tr("Top items")}</h2>
+        <p className="mb-4 text-sm text-muted">{tr("Pick the products you sell most. They open first on the Billing screen as big cards — tap and print, no searching.")}</p>
         <TopItemsSettings
           initial={normalizeTopItems((printer?.config as unknown as { topItems?: unknown } | null)?.topItems)}
           canEdit={can(session.role, "settings.manage")}
@@ -50,8 +69,8 @@ export default async function SettingsPage() {
       </section>
 
       <section id="bill-format" className="card p-4 sm:p-5">
-        <h2 className="mb-1 text-lg font-bold text-ink">Bill format</h2>
-        <p className="mb-4 text-sm text-muted">Pick a template, choose what shows on the bill and preview it before printing.</p>
+        <h2 className="mb-1 text-lg font-bold text-ink">{tr("Bill format")}</h2>
+        <p className="mb-4 text-sm text-muted">{tr("Pick a template, choose what shows on the bill and preview it before printing.")}</p>
         <BillFormatSettings
           initial={normalizeFormat((printer?.config as unknown as { billFormat?: unknown } | null)?.billFormat)}
           businessName={business.name}
@@ -78,6 +97,18 @@ export default async function SettingsPage() {
           initialDeviceId={printer?.bluetoothDeviceId ?? null}
           initialDeviceName={printer?.bluetoothDeviceName ?? null}
         />
+      </section>
+
+      <section id="stalls" className="card scroll-mt-20 p-4 sm:p-5">
+        <h2 className="mb-1 text-lg font-bold text-ink">{tr("Stalls (optional)")}</h2>
+        <p className="mb-4 text-sm text-muted">{tr("Run 2 or more counters from one phone — e.g. Fast Food + Juice. See sales, expenses, cash / UPI and reports for each stall.")}</p>
+        <StallsSettings initialEnabled={stallsCfg.enabled} initialStalls={stallsCfg.stalls} initialCategories={stallCats} productCounts={productCounts} unassignedProducts={unassignedProducts} canEdit={can(session.role, "settings.manage")} />
+      </section>
+
+      <section id="kitchen" className="card scroll-mt-20 p-4 sm:p-5">
+        <h2 className="mb-1 text-lg font-bold text-ink">{tr("Kitchen screen (optional)")}</h2>
+        <p className="mb-4 text-sm text-muted">{tr("Only for shops where the cook should see orders on a phone or tablet. Most small shops can keep this off.")}</p>
+        <KitchenSettings initial={business.kitchenEnabled} kitchenStaff={kitchenStaff} canEdit={can(session.role, "settings.manage")} />
       </section>
 
       <section className="card p-4 sm:p-5">

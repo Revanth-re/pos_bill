@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkPlanLimit, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
@@ -10,7 +11,8 @@ const productSchema = z.object({
   alias: z.string().max(120).optional(),
   sku: z.string().max(60).optional(),
   barcode: z.string().max(60).optional(),
-  categoryId: z.string().cuid().optional(),
+  // "No category" in the form sends "" — treat it as no category.
+  categoryId: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.string().cuid().optional()),
   unit: z.string().min(1).max(20).default("pc"),
   purchasePrice: z.number().nonnegative().default(0),
   sellingPrice: z.number().positive(),
@@ -20,6 +22,9 @@ const productSchema = z.object({
   currentStock: z.number().nonnegative().default(0),
   minStock: z.number().nonnegative().default(0),
   imageUrl: z.string().max(500).optional(),
+  sizeGroup: z.string().trim().max(120).optional(),
+  sizeLabel: z.string().trim().max(40).optional(),
+  stallId: z.string().min(1).nullable().optional(),
 });
 
 // GET /api/products?q=search — used by POS search (name/SKU/barcode/alias)
@@ -39,6 +44,7 @@ export async function GET(req: Request) {
     const rows = await prisma.product.findMany({
       where: {
         businessId: { in: scope.ids },
+        openPrice: false,
         ...(statusAll ? {} : { status: "ACTIVE" }),
         ...(categoryId ? { categoryId } : {}),
         ...(q
@@ -68,6 +74,7 @@ export async function GET(req: Request) {
     }
     return NextResponse.json({ products, sharedFrom: scope.ids.length > 1 ? scope.mainName : null });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
@@ -80,6 +87,7 @@ export async function POST(req: Request) {
   try {
     const session = await requireSession();
     assertPermission(session.role, "products.create");
+    await checkPlanLimit(session.businessId, "maxProducts");
 
     const parsed = productSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -89,6 +97,9 @@ export async function POST(req: Request) {
       );
     }
 
+    if (parsed.data.stallId && !(await prisma.stall.findFirst({ where: { id: parsed.data.stallId, businessId: session.businessId, isActive: true } }))) {
+      return NextResponse.json({ error: "Stall not found" }, { status: 404 });
+    }
     const product = await prisma.product.create({
       data: { ...parsed.data, businessId: session.businessId },
     });
@@ -105,6 +116,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }

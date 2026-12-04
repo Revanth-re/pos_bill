@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, Search, User, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { useTr } from "@/lib/i18n/useTr";
 
 interface CustomerOption {
   id: string;
@@ -19,6 +20,7 @@ export function CustomerPickerSheet({
   onClose: () => void;
   onSelect: (id: string, name: string) => void;
 }) {
+  const tr = useTr();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CustomerOption[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,7 +67,7 @@ export function CustomerPickerSheet({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[85dvh] flex flex-col toast-enter">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="text-lg font-bold text-ink">Select Customer</h2>
+          <h2 className="text-lg font-bold text-ink">{tr("Select Customer")}</h2>
           <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper">
             <X className="h-5 w-5" />
           </button>
@@ -77,19 +79,19 @@ export function CustomerPickerSheet({
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name or phone…"
+              placeholder={tr("Search name or phone…")}
               className="flex-1 bg-transparent py-2.5 text-base outline-none"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 pt-0">
-          {loading && <p className="text-sm text-muted">Searching…</p>}
+          {loading && <p className="text-sm text-muted">{tr("Searching…")}</p>}
           {!loading && results.length === 0 && query.trim() && (
             <Button variant="secondary" className="w-full" onClick={handleQuickAdd} disabled={creating}>
               <span className="inline-flex items-center gap-1.5">
                 <Plus className="h-4 w-4" />
-                {creating ? "Adding…" : `Add "${query.trim()}" as a new customer`}
+                {creating ? tr("Adding…") : tr('Add "{name}" as a new customer', { name: query.trim() })}
               </span>
             </Button>
           )}

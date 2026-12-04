@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkPlanLimit, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 import { ensureKitchenRole } from "@/lib/db/ensureKitchenRole";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -22,6 +23,7 @@ export async function GET() {
 
     return NextResponse.json({ staff });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     if (err instanceof PermissionError) return NextResponse.json({ error: "Not permitted" }, { status: 403 });
     console.error(err);
@@ -41,6 +43,7 @@ export async function POST(req: Request) {
     const session = await requireSession();
     assertPermission(session.role, "staff.manage");
 
+    if (parsed0Role(await req.clone().json().catch(() => null)) !== "OWNER") await checkPlanLimit(session.businessId, "maxStaff");
     const parsed = staffSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid staff details", issues: parsed.error.flatten() }, { status: 400 });
@@ -56,7 +59,11 @@ export async function POST(req: Request) {
       );
     }
 
-    if (parsed.data.role === "KITCHEN") await ensureKitchenRole();
+    if (parsed.data.role === "KITCHEN") {
+      const biz = await prisma.business.findUnique({ where: { id: session.businessId }, select: { kitchenEnabled: true } });
+      if (!biz?.kitchenEnabled) return NextResponse.json({ error: "Turn on the Kitchen screen in Settings first to add kitchen staff." }, { status: 400 });
+      await ensureKitchenRole();
+    }
     const passwordHash = await bcrypt.hash(parsed.data.password, 10);
 
     const result = await prisma.$transaction(async (tx) => {
@@ -85,6 +92,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ staff: result }, { status: 201 });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     if (err instanceof PermissionError) return NextResponse.json({ error: "Not permitted" }, { status: 403 });
     if ((err as { code?: string })?.code === "P2002") {
@@ -100,4 +108,9 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ error: "Unable to add the staff member." }, { status: 500 });
   }
+}
+
+/** Owners added as staff don't count toward the staff-login limit. */
+function parsed0Role(body: unknown): string | undefined {
+  return (body as { role?: string } | null)?.role;
 }

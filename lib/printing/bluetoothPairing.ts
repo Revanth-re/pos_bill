@@ -284,18 +284,36 @@ async function sendBytes(bytes: Uint8Array): Promise<void> {
  * - If the link is stuck, we drop it, reconnect and send the bill once more (no 30 s wait).
  */
 let printQueue: Promise<unknown> = Promise.resolve();
+/** Tells Billo support about failed or slow prints (never blocks printing; ignored offline). */
+function reportPrint(ok: boolean, ms: number, retried: boolean, error?: string) {
+  if (ok && ms < 8000 && !retried) return;
+  try {
+    const body = JSON.stringify({ ok, ms: Math.round(ms), retried, error: error?.slice(0, 200), deviceName: device?.name ?? getSavedPrinter()?.name ?? null, bytes: lastBytes });
+    if (navigator.sendBeacon) navigator.sendBeacon("/api/track/print", new Blob([body], { type: "application/json" }));
+    else fetch("/api/track/print", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+}
+let lastBytes = 0;
+
 export function writeToPrinter(bytes: Uint8Array): Promise<void> {
   const job = printQueue.then(async () => {
+    const t0 = performance.now();
+    lastBytes = bytes.length;
     try {
       await sendBytes(bytes);
+      reportPrint(true, performance.now() - t0, false);
     } catch (e) {
       resetConnection();
       await new Promise((r) => setTimeout(r, 400));
       try {
         await sendBytes(bytes);
+        reportPrint(true, performance.now() - t0, true, e instanceof Error ? e.message : String(e));
       } catch {
         resetConnection();
         await refreshPrinterStatus();
+        reportPrint(false, performance.now() - t0, true, e instanceof Error ? e.message : String(e));
         throw e instanceof Error && e.message !== "PRINTER_TIMEOUT"
           ? e
           : new Error("Printer is not responding. Switch it off and on, then tap Print again.");

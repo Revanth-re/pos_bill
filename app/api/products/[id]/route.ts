@@ -19,6 +19,9 @@ const updateSchema = z.object({
   minStock: z.number().nonnegative().optional(),
   status: z.enum(["ACTIVE", "INACTIVE"]).optional(),
   imageUrl: z.string().max(500).optional(),
+  sizeGroup: z.string().trim().max(120).nullable().optional(),
+  sizeLabel: z.string().trim().max(40).nullable().optional(),
+  stallId: z.string().min(1).nullable().optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -37,6 +40,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     });
     if (!existing) return NextResponse.json({ error: "Product not found" }, { status: 404 });
 
+    if (parsed.data.stallId && !(await prisma.stall.findFirst({ where: { id: parsed.data.stallId, businessId: session.businessId, isActive: true } }))) {
+      return NextResponse.json({ error: "Stall not found" }, { status: 404 });
+    }
     const product = await prisma.product.update({ where: { id }, data: parsed.data });
 
     if (parsed.data.sellingPrice && Number(existing.sellingPrice) !== parsed.data.sellingPrice) {

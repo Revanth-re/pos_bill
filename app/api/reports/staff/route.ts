@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkFeatureAccess, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 import { istDayStart, istDaysAgoStart } from "@/lib/time";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
@@ -15,6 +16,7 @@ export async function GET(req: Request) {
   try {
     const session = await requireSession();
     assertPermission(session.role, "reports.view");
+    await checkFeatureAccess(session.businessId, "advanced_reports");
     const range = new URL(req.url).searchParams.get("range") ?? "today";
     const since = rangeStart(range);
     const businessId = session.businessId;
@@ -67,6 +69,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({ range, totalSales, staff: rows });
   } catch (err) {
+    if (err instanceof PlanRestrictionError) return planErrorResponse(err);
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     if (err instanceof PermissionError) return NextResponse.json({ error: "Not permitted" }, { status: 403 });
     console.error(err);

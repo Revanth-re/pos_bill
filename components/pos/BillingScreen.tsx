@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState, useRef } from "react";
-import { PauseCircle, Printer, Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { PauseCircle, ChevronUp, Plus, ChevronLeft } from "lucide-react";
+import { PosActionsProvider } from "./posActions";
+import { ItemSheet, SizePicker, OtherAmountSheet } from "./QuickSheets";
+import { getCachedSoldOut, loadSoldOut, setSoldOut as saveSoldOut } from "@/lib/pos/soldOut";
+import { getOpenItem } from "@/lib/pos/quickBill";
+import { useStalls } from "@/lib/stalls/client";
+import { PayButton } from "./PayButton";
 import { CategoryTabs, TOP_TAB } from "./CategoryTabs";
 import { TopItemsGrid } from "./TopItemsGrid";
-import { getCachedTopItems, loadTopItems, type TopItems } from "@/lib/pos/topItems";
+import { getCachedTopItems, hasTopItems, loadTopItems, type TopItems } from "@/lib/pos/topItems";
 import { ProductGrid } from "./ProductGrid";
 import { ProductSearch } from "./ProductSearch";
 import { CartPanel } from "./CartPanel";
@@ -12,7 +18,7 @@ import { PaymentSheet } from "./PaymentSheet";
 import { HeldBillsSheet } from "./HeldBillsSheet";
 import { ReceiptModal } from "./ReceiptModal";
 import { ConnectionStatus } from "./ConnectionStatus";
-import { useCartStore, type CartProduct } from "@/stores/cartStore";
+import { useCartStore, cartItemsPayload, type CartProduct } from "@/stores/cartStore";
 import { useCatalogStore } from "@/stores/catalogStore";
 import { formatINR } from "@/lib/utils";
 import { submitBill } from "@/lib/billing/submitBill";
@@ -25,8 +31,9 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import type { ReceiptData } from "@/lib/printing/types";
 import { reconnectSavedPrinter } from "@/lib/printing/bluetoothPairing";
 import { AddProductsNudge } from "@/components/dashboard/AddProductsNudge";
-import { loadBillFormat } from "@/lib/printing/billFormat";
+import { loadBillFormat, getCachedBillFormat } from "@/lib/printing/billFormat";
 import { Spinner } from "@/components/ui/Spinner";
+import { useTr } from "@/lib/i18n/useTr";
 
 interface Props {
   businessName: string;
@@ -34,8 +41,21 @@ interface Props {
 }
 
 export function BillingScreen({ businessName, cashierName }: Props) {
+  const tr = useTr();
   const products = useCatalogStore((s) => s.products);
   const categories = useCatalogStore((s) => s.categories);
+  // Stalls: stall tabs before the categories, a stall tag on each tile, and the split on the cart bar.
+  const stallsCfg = useStalls();
+  const stallsOn = stallsCfg.enabled && stallsCfg.stalls.length > 0;
+  /** A product's stall: its own (Add / Edit product), else its category's. */
+  const stallIdOf = useCallback(
+    (p: CartProduct): string | null => p.stallId ?? (p.categoryId ? stallsCfg.categoryStall[p.categoryId] ?? null : null),
+    [stallsCfg]
+  );
+  const tabs = useMemo(
+    () => (stallsOn ? [...stallsCfg.stalls.map((s) => ({ id: "stall:" + s.id, name: s.name, color: s.color })), ...categories] : categories),
+    [stallsOn, stallsCfg, categories]
+  );
   const loadingProducts = useCatalogStore((s) => s.loadingProducts);
   const ensurePosCatalog = useCatalogStore((s) => s.ensurePosCatalog);
   const seedPosCatalog = useCatalogStore((s) => s.seedPosCatalog);
@@ -46,10 +66,10 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   useEffect(() => {
     const cached = getCachedTopItems();
     setTopItems(cached);
-    if (cached.productIds.length) setActiveCategory(TOP_TAB);
+    if (hasTopItems(cached)) setActiveCategory(TOP_TAB);
     void loadTopItems().then((fresh) => {
       setTopItems(fresh);
-      setActiveCategory((cur) => (fresh.productIds.length ? (cur === null ? TOP_TAB : cur) : cur === TOP_TAB ? null : cur));
+      setActiveCategory((cur) => (hasTopItems(fresh) ? (cur === null ? TOP_TAB : cur) : cur === TOP_TAB ? null : cur));
     });
   }, []);
   const [query, setQuery] = useState("");
@@ -72,6 +92,46 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   const [heldOpen, setHeldOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
   const [quickPrinting, setQuickPrinting] = useState(false);
+  // Fast billing extras
+  const [soldOutIds, setSoldOutIds] = useState<string[]>([]);
+  const [itemSheet, setItemSheet] = useState<CartProduct | null>(null);
+  const [sizeSheet, setSizeSheet] = useState<{ group: string; members: CartProduct[] } | null>(null);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherBusy, setOtherBusy] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setSoldOutIds(getCachedSoldOut().ids);
+    }, 0);
+    const refresh = () => void loadSoldOut().then((s) => setSoldOutIds(s.ids));
+    refresh();
+    const id = window.setInterval(refresh, 60_000); // other cashiers' "sold out" taps
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(id);
+    };
+  }, []);
+  const soldOutSet = useMemo(() => new Set(soldOutIds), [soldOutIds]);
+  const posActions = useMemo(
+    () => ({
+      soldOut: soldOutSet,
+      openItem: (p: CartProduct) => setItemSheet(p),
+      pickSize: (group: string, members: CartProduct[]) => setSizeSheet({ group, members }),
+      stallOf: (p: CartProduct) => (stallsOn ? stallsCfg.stalls.find((s) => s.id === stallIdOf(p)) ?? null : null),
+    }),
+    [soldOutSet, stallsOn, stallsCfg, stallIdOf]
+  );
+  async function addOther(amount: number) {
+    setOtherBusy(true);
+    try {
+      const item = await getOpenItem();
+      useCartStore.getState().addOpenAmount(item, amount);
+      setOtherOpen(false);
+    } catch (e) {
+      toast.error(tr((e as Error).message));
+    } finally {
+      setOtherBusy(false);
+    }
+  }
   const [hydrated, setHydrated] = useState(false);
   const t = useT();
 
@@ -109,18 +169,65 @@ export function BillingScreen({ businessName, cashierName }: Props) {
 
   const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  const topProducts = useMemo(() => {
+  // Top items: with stalls, each stall has its own fast-selling list (switch with the chips above the cards).
+  const [topStall, setTopStall] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("billo-top-stall");
+      if (v !== null) window.setTimeout(() => setTopStall(v), 0);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const pickTopStall = (id: string) => {
+    setTopStall(id);
+    try {
+      localStorage.setItem("billo-top-stall", id);
+    } catch {
+      /* ignore */
+    }
+  };
+  /** Lists to choose from on the Top tab: "" = whole shop, else a stall id. Only lists that have items. */
+  const topLists = useMemo(() => {
     if (!topItems) return [];
-    const byId = new Map(products.map((p) => [p.id, p]));
-    return topItems.productIds
-      .map((id) => byId.get(id))
+    const lists: { id: string; name: string; color: string | null; ids: string[] }[] = [];
+    if (topItems.productIds.length) lists.push({ id: "", name: tr("All"), color: null, ids: topItems.productIds });
+    if (stallsOn) for (const st of stallsCfg.stalls) {
+      const ids = topItems.byStall?.[st.id] ?? [];
+      if (ids.length) lists.push({ id: st.id, name: st.name, color: st.color, ids });
+    }
+    return lists;
+  }, [topItems, stallsOn, stallsCfg, tr]);
+  const currentTop = topLists.find((l) => l.id === topStall) ?? topLists.find((l) => l.id !== "") ?? topLists[0] ?? null;
+
+  const topProducts = useMemo(() => {
+    if (!topItems || !currentTop) return [];
+    return currentTop.ids
+      .map((id) => productsById.get(id))
       .filter((p): p is CartProduct => !!p)
       .slice(0, topItems.count);
-  }, [products, topItems]);
+  }, [productsById, topItems, currentTop]);
+
+  const stallSplit = useMemo(() => {
+    if (!stallsOn) return [];
+    const m = new Map<string, { name: string; amount: number }>();
+    for (const l of lines) {
+      const sid = stallIdOf(l.product) ?? "";
+      const st = stallsCfg.stalls.find((s) => s.id === sid);
+      const key = st?.id ?? "";
+      const x = m.get(key) ?? { name: st?.name ?? tr("Other"), amount: 0 };
+      x.amount += l.product.sellingPrice * l.quantity;
+      m.set(key, x);
+    }
+    return [...m.values()];
+  }, [lines, stallsOn, stallsCfg, tr, stallIdOf]);
 
   const filtered = useMemo(() => {
     let list = products;
-    if (activeCategory && activeCategory !== TOP_TAB) {
+    if (activeCategory?.startsWith("stall:")) {
+      const sid = activeCategory.slice(6);
+      list = list.filter((p) => stallIdOf(p) === sid);
+    } else if (activeCategory && activeCategory !== TOP_TAB) {
       list = list.filter((p) => p.categoryId === activeCategory);
     }
     if (query) {
@@ -128,7 +235,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       list = list.filter((p) => p.name.toLowerCase().includes(q));
     }
     return list;
-  }, [products, activeCategory, query]);
+  }, [products, activeCategory, query, stallIdOf]);
 
   async function handleSearch(q: string) {
     setQuery(q);
@@ -152,6 +259,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           imageUrl: string | null;
           categoryId?: string | null;
           alias?: string | null;
+          sizeGroup?: string | null;
+          sizeLabel?: string | null;
+          stallId?: string | null;
         }) => ({
           id: p.id,
           name: p.name,
@@ -163,6 +273,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           categoryId: p.categoryId ?? null,
           alias: p.alias ?? null,
           imageUrl: p.imageUrl,
+          sizeGroup: p.sizeGroup ?? null,
+          sizeLabel: p.sizeLabel ?? null,
+          stallId: p.stallId ?? null,
         })
       );
       // Merge search hits into the persisted catalog so images/names stick around.
@@ -213,6 +326,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       orderType,
       lines: lines.map((l) => ({
         name: l.product.name,
+        localName: l.product.alias ?? null,
         qty: l.quantity,
         unitPrice: l.product.sellingPrice,
         total: l.product.sellingPrice * l.quantity,
@@ -240,15 +354,29 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     const isUdhaari = creditOnly || (serverPayments.length > 0 && serverPayments.every((p) => p.method === "CREDIT"));
     if (isUdhaari) {
       const total = Number((invoice as { grandTotal?: number } | undefined)?.grandTotal ?? totals?.grandTotal ?? cartTotals(lines, useCartStore.getState().billDiscount).grandTotal);
-      toast.success(`${formatINR(total)} added to the customer's credit`);
+      toast.success(tr("{amount} added to the customer's credit", { amount: formatINR(total) }));
       void useCatalogStore.getState().ensureCustomers({ force: true });
       useCartStore.getState().clear();
       return;
     }
-    setReceipt({ data: buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined), offline });
+    const data = buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined);
+    if (getCachedBillFormat().printMode === "never") {
+      useCartStore.getState().clear();
+      toast.success(savedText(data));
+      return;
+    }
+    setReceipt({ data, offline });
   }
 
-  async function handleQuickPrint(print = true) {
+  const savedText = (data: ReceiptData) =>
+    data.tokenNumber ? tr("Bill saved · Token {n} · {amount}", { n: data.tokenNumber, amount: formatINR(data.grandTotal) }) : tr("Bill saved · {amount}", { amount: formatINR(data.grandTotal) });
+
+  /**
+   * One-tap bill: saves with the whole amount on Cash or UPI, then prints (or just saves —
+   * "Save" button, or Settings → Bill format → After payment: Don't print).
+   */
+  async function handleQuickPrint(print = true, method: "CASH" | "UPI" = "CASH") {
+    if (getCachedBillFormat().printMode === "never") print = false;
     if (quickLock.current) return; // 2nd/3rd tap on slow internet → ignored (only ONE bill)
     const {
       lines: cartLines,
@@ -263,14 +391,10 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     setQuickPrinting(true);
     // Exact total incl. GST + bill discount — the server checks payments match it.
     const totals = cartTotals(cartLines, billDiscount);
-    const payments = [{ method: "CASH" as const, amount: totals.grandTotal }];
+    const payments = [{ method, amount: totals.grandTotal }];
     const result = await submitBill({
       orderType: cartOrderType,
-      items: cartLines.map((l) => ({
-        productId: l.product.id,
-        quantity: l.quantity,
-        discount: l.discount,
-      })),
+      items: cartItemsPayload(cartLines),
       billDiscount,
       customerId,
       payments,
@@ -291,7 +415,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     useCartStore.getState().clear();
     if (!print) {
       // Saved without printing — reprint any time from Bills.
-      toast.success(`Bill saved${data.tokenNumber ? ` · Token ${data.tokenNumber}` : ""} · ${formatINR(data.grandTotal)}`);
+      toast.success(savedText(data));
       return;
     }
     setReceipt({ data, offline: result.offline });
@@ -305,7 +429,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   return (
     <div className="flex h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] flex-col md:h-screen">
       <div className="flex items-center gap-2 border-b border-border bg-surface px-3 py-2.5">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <ProductSearch onSearch={handleSearch} onBarcodeEnter={handleBarcodeEnter} />
         </div>
         <ConnectionStatus />
@@ -315,7 +439,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
             type="button"
             onClick={() => holdCurrentBill()}
             className="no-select touch-target flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-extrabold text-brand-deep shadow-sm active:scale-95"
-            aria-label="Hold this bill"
+            aria-label={tr("Hold this bill")}
           >
             <PauseCircle className="h-4 w-4" />
             Hold
@@ -326,25 +450,40 @@ export function BillingScreen({ businessName, cashierName }: Props) {
             type="button"
             onClick={() => setHeldOpen(true)}
             className="no-select touch-target flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-sm font-bold text-ink-soft transition-colors hover:border-brand/40"
-            aria-label={`Held bills: ${heldCount}`}
+            aria-label={tr("Held bills: {n}", { n: heldCount })}
           >
             <PauseCircle className="h-4 w-4" />
             {t("pos.held")}
             {heldCount > 0 && <span className="rounded-full bg-brand px-1.5 text-xs font-bold text-white tabular">{heldCount}</span>}
           </button>
         )}
+        {/* + = add any amount that's not on the menu ("Other") */}
+        <button
+          type="button"
+          onClick={() => setOtherOpen(true)}
+          className="no-select touch-target flex shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm active:scale-95"
+          style={{ width: 44 }}
+          aria-label={tr("Add amount (Other)")}
+          title={tr("Add amount (Other)")}
+        >
+          <Plus className="h-6 w-6" strokeWidth={2.75} />
+        </button>
       </div>
 
       <div className={`flex flex-1 overflow-hidden ${lines.length > 0 ? "pb-20 md:pb-0" : ""}`}>
         {/* --pos-chrome = everything above/below the tiles on a phone, so exactly 3 rows (6 items) fit */}
         <div className="flex-1 overflow-y-auto px-3 pb-3 lg:px-4 lg:pb-4" style={{ ["--pos-chrome" as string]: lines.length > 0 ? "24rem" : "19rem" }}>
           <div className="sticky top-0 z-10 -mx-3 mb-3 bg-paper/95 px-3 pt-3 pb-1 backdrop-blur lg:-mx-4 lg:px-4">
-            <CategoryTabs
-              categories={categories}
-              activeId={activeCategory}
-              onSelect={setActiveCategory}
-              showTop={topProducts.length > 0}
-            />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <CategoryTabs
+                  categories={tabs}
+                  activeId={activeCategory}
+                  onSelect={setActiveCategory}
+                  showTop={topProducts.length > 0}
+                />
+              </div>
+            </div>
           </div>
           {showBootSpinner ? (
             <div className="flex justify-center py-16">
@@ -355,56 +494,73 @@ export function BillingScreen({ businessName, cashierName }: Props) {
             <div className="mx-auto max-w-xl py-6">
               <AddProductsNudge compact />
             </div>
-          ) : activeCategory === TOP_TAB && !query && topProducts.length > 0 ? (
-            <TopItemsGrid products={topProducts} />
           ) : (
-            <ProductGrid products={filtered} />
+            <PosActionsProvider value={posActions}>
+              {activeCategory === TOP_TAB && !query && topProducts.length > 0 ? (
+                <>
+                  {topLists.length > 1 && (
+                    <div className="no-scrollbar -mx-1 mb-2.5 flex gap-2 overflow-x-auto px-1" role="tablist" aria-label={tr("Top items of")}>
+                      {topLists.map((l) => {
+                        const on = l.id === currentTop?.id;
+                        return (
+                          <button
+                            key={l.id || "all"}
+                            type="button"
+                            role="tab"
+                            aria-selected={on}
+                            onClick={() => pickTopStall(l.id)}
+                            className="no-select flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-extrabold active:scale-95"
+                            style={on ? { background: l.color ?? "var(--color-brand)", borderColor: l.color ?? "var(--color-brand)", color: "#fff" } : { borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-ink)" }}
+                          >
+                            {l.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : l.color }} /> : <span aria-hidden>★</span>}
+                            {l.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <TopItemsGrid key={currentTop?.id ?? ""} products={topProducts} />
+                </>
+              ) : (
+                <ProductGrid products={filtered} />
+              )}
+            </PosActionsProvider>
           )}
         </div>
 
         <div className="hidden md:block md:w-80 lg:w-96 border-l border-border shrink-0">
-          <CartPanel
-            onQuickPrint={() => handleQuickPrint(true)}
-            onSaveOnly={() => handleQuickPrint(false)}
-            onCheckout={() => setPaymentOpen(true)}
-            onHold={() => holdCurrentBill()}
-            printing={quickPrinting}
-          />
+<CartPanel
+              onPay={(m) => handleQuickPrint(true, m)}
+              onSaveOnly={() => handleQuickPrint(false)}
+              onCheckout={() => setPaymentOpen(true)}
+              onHold={() => holdCurrentBill()}
+              printing={quickPrinting}
+            />
         </div>
       </div>
 
-      {/* Floating cart bar — sits above the bottom nav, right under the thumb */}
+      {/* Floating cart bar — above the bottom nav, under the thumb: cart summary + one-tap Cash / UPI */}
       {lines.length > 0 && (
-        <div className="no-select toast-enter md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex items-stretch overflow-hidden rounded-2xl bg-brand-dark text-white shadow-lg">
-          {/* Save (no print) on the left, cart in the middle, Print Bill on the right */}
-          <button
-            onClick={() => handleQuickPrint(false)}
-            disabled={quickPrinting}
-            className="flex min-h-14 flex-col items-center justify-center gap-0 border-r border-white/10 px-2.5 text-[11px] font-semibold text-white/90 active:bg-white/5 disabled:opacity-60"
-          >
-            <Save className="h-4 w-4" />
-            Save
-          </button>
+        <div className="no-select toast-enter md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex items-stretch gap-1.5 rounded-2xl bg-brand-dark p-1.5 text-white shadow-lg">
           <button
             onClick={() => setCartOpenMobile(true)}
-            className="touch-target flex min-w-0 flex-1 items-center gap-2.5 px-3 text-left active:bg-white/5"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left active:bg-white/5"
+            aria-label={tr("View cart")}
           >
-            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-white/10 px-1.5 text-sm font-bold tabular">
-              {itemCount}
-            </span>
+            <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-white/10 px-1.5 text-sm font-bold tabular">{itemCount}</span>
             <span className="min-w-0">
               <span className="block text-lg font-extrabold leading-tight tabular text-accent">{formatINR(estimatedTotal)}</span>
-              <span className="block text-xs text-white/70">View cart · {t("pos.items")}</span>
+              {stallsOn && stallSplit.length > 1 ? (
+                <span className="block truncate text-[10.5px] leading-tight text-white/80">
+                  {stallSplit.map((x) => `${x.name} ${formatINR(x.amount).replace(/\.00$/, "")}`).join(" · ")}
+                </span>
+              ) : (
+                <span className="flex items-center gap-0.5 text-[11px] text-white/70">{tr("View cart")} <ChevronUp className="h-3 w-3" /></span>
+              )}
             </span>
           </button>
-          <button
-            onClick={() => handleQuickPrint(true)}
-            disabled={quickPrinting}
-            className="flex min-h-14 items-center gap-2 bg-accent px-5 font-bold text-brand-dark transition-colors active:bg-accent-dark disabled:opacity-60"
-          >
-            <Printer className="h-5 w-5" />
-            {quickPrinting ? t("pos.printing") : t("pos.printBill")}
-          </button>
+          <PayButton method="CASH" busy={quickPrinting} onPay={(m) => handleQuickPrint(true, m)} />
+          <PayButton method="UPI" busy={quickPrinting} onPay={(m) => handleQuickPrint(true, m)} />
         </div>
       )}
 
@@ -413,24 +569,41 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           <div className="flex h-14 items-center justify-between border-b border-border px-2 pt-[env(safe-area-inset-top)]">
             <button
               onClick={() => setCartOpenMobile(false)}
-              className="no-select touch-target flex items-center gap-1 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft/60"
+              className="no-select touch-target flex items-center gap-1 rounded-xl px-2 text-sm font-bold text-brand hover:bg-brand-soft/60"
             >
-              ← Menu
+              <ChevronLeft className="h-5 w-5" strokeWidth={3} aria-hidden />
+              Menu
             </button>
             <span className="pr-3 text-base font-bold text-ink">Current bill</span>
           </div>
           <div className="flex-1 overflow-hidden">
-            <CartPanel
-              onQuickPrint={() => handleQuickPrint(true)}
-            onSaveOnly={() => handleQuickPrint(false)}
+<CartPanel
+              onPay={(m) => handleQuickPrint(true, m)}
+              onSaveOnly={() => handleQuickPrint(false)}
               onCheckout={() => setPaymentOpen(true)}
               onHold={() => holdCurrentBill()}
-                printing={quickPrinting}
+              printing={quickPrinting}
             />
           </div>
         </div>
       )}
 
+      {itemSheet && (
+        <ItemSheet
+          product={itemSheet}
+          soldOut={soldOutSet.has(itemSheet.id)}
+          onToggleSoldOut={(out) => {
+            const id = itemSheet.id;
+            setSoldOutIds((ids) => (out ? [...new Set([...ids, id])] : ids.filter((x) => x !== id)));
+            if (out) useCartStore.getState().setLineQuantity(id, 0);
+            void saveSoldOut(id, out).then((s) => setSoldOutIds(s.ids));
+            toast.success(out ? tr("{name} marked sold out for today", { name: itemSheet.name }) : tr("{name} is available again", { name: itemSheet.name }));
+          }}
+          onClose={() => setItemSheet(null)}
+        />
+      )}
+      {sizeSheet && <SizePicker group={sizeSheet.group} members={sizeSheet.members} soldOut={soldOutSet} onClose={() => setSizeSheet(null)} />}
+      {otherOpen && <OtherAmountSheet busy={otherBusy} onAdd={(n) => void addOther(n)} onClose={() => setOtherOpen(false)} />}
       <PaymentSheet open={paymentOpen} onClose={() => setPaymentOpen(false)} onSuccess={handleCheckoutSuccess} />
       <HeldBillsSheet
         open={heldOpen}
@@ -466,7 +639,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       orderType,
       billDiscount: billDiscount ?? undefined,
       customerId: customerId ?? undefined,
-      items: lines.map((l) => ({ productId: l.product.id, quantity: l.quantity, discount: l.discount })),
+      items: cartItemsPayload(lines),
     };
     clear();
     setCartOpenMobile(false);
@@ -499,3 +672,4 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   }
 
 }
+

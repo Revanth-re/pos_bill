@@ -17,6 +17,8 @@ export const cartLineSchema = z.object({
   productId: z.string().cuid(),
   quantity: z.number().positive().max(9999),
   discount: discountSchema.optional(),
+  /** Only for the shop's "Other" item (₹ Other button): the typed price. Ignored for normal items. */
+  price: z.number().positive().max(100000).optional(),
 });
 
 export const splitPaymentSchema = z.object({

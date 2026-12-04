@@ -1,0 +1,23 @@
+"use client";
+
+import { Banknote, Smartphone } from "lucide-react";
+import { useTr } from "@/lib/i18n/useTr";
+
+/** Big one-tap pay button: saves the bill with the full amount on this method and prints it. */
+export function PayButton({ method, busy, onPay, size = "sm" }: { method: "CASH" | "UPI"; busy?: boolean; onPay: (m: "CASH" | "UPI") => void; size?: "sm" | "lg" }) {
+  const tr = useTr();
+  const Icon = method === "CASH" ? Banknote : Smartphone;
+  const cash = method === "CASH";
+  return (
+    <button
+      type="button"
+      onClick={() => onPay(method)}
+      disabled={busy}
+      className={`flex shrink-0 flex-col items-center justify-center rounded-xl font-extrabold transition-transform active:scale-95 disabled:opacity-60 ${size === "lg" ? "min-h-14 flex-1 flex-row gap-2 text-base" : "min-h-14 w-[4.6rem] gap-0.5 text-sm"}`}
+      style={{ background: cash ? "var(--accent)" : "#ffffff", color: "var(--brand-deep)", boxShadow: size === "lg" ? "0 2px 0 rgba(0,0,0,.08)" : undefined, border: size === "lg" && !cash ? "1.5px solid var(--brand)" : undefined }}
+    >
+      <Icon className={size === "lg" ? "h-5 w-5" : "h-5 w-5"} />
+      {tr(cash ? "Cash" : "UPI")}
+    </button>
+  );
+}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSyncStore } from "@/stores/syncStore";
 import { cn } from "@/lib/utils";
+import { useTr } from "@/lib/i18n/useTr";
 
 /**
  * Renders the 🟢/🟡/🔴 indicator required by spec §12. "Syncing" is driven
@@ -11,9 +12,17 @@ import { cn } from "@/lib/utils";
  * actually flushed to the server.
  */
 export function ConnectionStatus() {
+  const tr = useTr();
   const [online, setOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
   const pendingCount = useSyncStore((s) => s.pendingCount);
   const syncing = useSyncStore((s) => s.syncing);
+
+  // Render only after mount: the server can't know this phone's network / sync state (avoids a hydration mismatch).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setMounted(true), 0);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const goOnline = () => setOnline(true);
@@ -27,16 +36,16 @@ export function ConnectionStatus() {
   }, []);
 
   // All good (online, nothing waiting to sync) → show nothing, so the Hold button gets the space.
-  if (online && !syncing && pendingCount === 0) return null;
+  if (!mounted || (online && !syncing && pendingCount === 0)) return null;
 
   let color = "bg-success";
-  let label = "Online";
+  let label = tr("Online");
   if (!online) {
     color = "bg-danger";
-    label = "Offline";
+    label = tr("Offline");
   } else if (syncing || pendingCount > 0) {
     color = "bg-gold";
-    label = pendingCount > 0 ? `Syncing (${pendingCount})` : "Syncing";
+    label = pendingCount > 0 ? `${tr("Syncing")} (${pendingCount})` : tr("Syncing");
   }
 
   return (

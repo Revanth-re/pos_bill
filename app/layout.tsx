@@ -44,11 +44,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="manifest" href="/manifest.json" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        {/* Catches Chrome's install popup before React loads (next/script avoids React's <script> warning) */}
-        <Script src="/pwa-boot.js" strategy="beforeInteractive" />
+        {/* Catches Chrome's install popup before the app loads. An async script is the React 19 way:
+            React hoists it into <head> and does not warn (next/script beforeInteractive does warn in dev). */}
+        <script src="/pwa-boot.js" async />
       </head>
       <body className="min-h-full flex flex-col bg-paper text-ink" suppressHydrationWarning>
         <Providers>{children}</Providers>
+
         <Toaster />
         {/* Visitor stats in Vercel → Analytics (no cookies). */}
         <Analytics />

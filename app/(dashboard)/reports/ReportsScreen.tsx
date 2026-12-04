@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { formatINR, cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ReportDownloads } from "@/components/reports/ReportDownloads";
+import { AnalyticsPanel } from "@/components/reports/AnalyticsPanel";
 
 type RangeKey = "today" | "week" | "month";
 
@@ -13,7 +15,7 @@ interface Profit {
   profitMargin: number;
 }
 
-export function ReportsScreen({ canViewProfit }: { canViewProfit: boolean }) {
+export function ReportsScreen({ canViewProfit, isOwner = false, features = { pdf: false, export: false, backup: false, analytics: false } }: { canViewProfit: boolean; isOwner?: boolean; features?: { pdf: boolean; export: boolean; backup: boolean; analytics: boolean } }) {
   const [range, setRange] = useState<RangeKey>("today");
   const [data, setData] = useState<Profit | null>(null);
   const [loading, setLoading] = useState(canViewProfit);
@@ -48,7 +50,9 @@ export function ReportsScreen({ canViewProfit }: { canViewProfit: boolean }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg space-y-4 p-4 lg:p-6">
+    <div className="mx-auto w-full max-w-5xl space-y-5 p-4 lg:p-6">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,26rem)_1fr]">
+      <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-extrabold text-ink">Reports</h1>
         <p className="text-sm text-muted">Sales, cost of goods, and profit</p>
@@ -98,6 +102,10 @@ export function ReportsScreen({ canViewProfit }: { canViewProfit: boolean }) {
       <p className="text-sm text-muted">
         Profit = Sales − Expenses. Add your daily costs (gas, groceries, salaries) in Expenses to see the real profit.
       </p>
+      </div>
+      <ReportDownloads canPdf={features.pdf} canExport={features.export} canBackup={features.backup} isOwner={isOwner} />
+      </div>
+      <AnalyticsPanel enabled={features.analytics} />
     </div>
   );
 }

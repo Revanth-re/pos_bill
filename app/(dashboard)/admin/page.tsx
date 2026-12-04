@@ -1,264 +1,233 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { Store, Zap, ReceiptText, IndianRupee, CalendarCheck, Crown, Smartphone, Star, AlertTriangle, Printer, Clock3, ChevronRight } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { isBilloAdmin } from "@/lib/admin";
-import { istDayStart, istDaysAgoStart, istDateKey, nowMs } from "@/lib/time";
-import Link from "next/link";
-import { formatINR } from "@/lib/utils";
-import { AdminNav } from "@/components/admin/AdminNav";
+import { nowMs } from "@/lib/time";
+import { loadFleet, STAGE_TONE, PLAN_TONE, dayLabel, type Stage } from "@/lib/admin/fleet";
+import { LANGUAGES } from "@/lib/i18n/translations";
+import { Page, PageHeader, Card, Kpi, Bars, Meter, Funnel, Badge, ShopCell, Health, inr, inrShort, ago } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Billo usage — for the Billo team only (ADMIN_EMAILS). Shows every shop on Billo and
- * how much it is actually used: bills today / 7 days / 30 days, last bill, active days.
- */
-export default async function AdminUsagePage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+/** Billo team home: how the whole business is doing today, where shops drop off, and what needs attention. */
+export default async function AdminOverviewPage() {
   const session = await requireSession();
   if (!isBilloAdmin(session.email)) notFound();
 
-  const term = ((await searchParams).q ?? "").trim();
-  const today = istDayStart();
-  const d7 = istDaysAgoStart(6);
-  const d30 = istDaysAgoStart(29);
-  const live = { status: { notIn: ["CANCELLED", "REFUNDED"] as ("CANCELLED" | "REFUNDED")[] } };
-
-  const onlineSince = new Date(nowMs() - 2 * 60_000); // seen in the last 2 minutes = online
-  const [businesses, last, recent, installs, online, active15, ratings] = await Promise.all([
-    prisma.business.findMany({
-      where: term
-        ? {
-            OR: [
-              { name: { contains: term, mode: "insensitive" } },
-              { city: { contains: term, mode: "insensitive" } },
-              { phone: { contains: term } },
-              { staff: { some: { user: { OR: [{ email: { contains: term, mode: "insensitive" } }, { name: { contains: term, mode: "insensitive" } }, { phone: { contains: term } }] } } } },
-            ],
-          }
-        : undefined,
-      select: {
-        id: true,
-        name: true,
-        city: true,
-        phone: true,
-        createdAt: true,
-        staff: { where: { role: "OWNER" }, take: 1, select: { user: { select: { name: true, email: true } } } },
-        _count: { select: { staff: true, products: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.invoice.groupBy({ by: ["businessId"], where: live, _max: { createdAt: true }, _count: { _all: true }, _sum: { grandTotal: true } }),
-    prisma.invoice.findMany({
-      where: { createdAt: { gte: d30 }, ...live },
-      select: { businessId: true, createdAt: true, grandTotal: true },
-      take: 100_000,
-    }),
-    prisma.auditLog.findMany({ where: { action: "APP_INSTALLED" }, select: { businessId: true, metadata: true, createdAt: true } }),
-    prisma.staff.findMany({
-      where: { lastSeenAt: { gte: onlineSince } },
-      orderBy: { lastSeenAt: "desc" },
-      select: { id: true, role: true, lastSeenAt: true, lastSeenPath: true, user: { select: { name: true } }, business: { select: { id: true, name: true } } },
-    }),
-    prisma.staff.count({ where: { lastSeenAt: { gte: new Date(nowMs() - 15 * 60_000) } } }),
-    prisma.auditLog.findMany({ where: { action: "APP_RATING" }, select: { businessId: true, metadata: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+  const [fleet, udhaari, expenseShops, tiffinShops] = await Promise.all([
+    loadFleet(),
+    prisma.customer.groupBy({ by: ["businessId"], where: { outstandingBalance: { gt: 0 } } }),
+    prisma.expense.groupBy({ by: ["businessId"] }),
+    prisma.tiffinPlan.groupBy({ by: ["businessId"] }),
   ]);
-  // Star ratings: latest per shop, and the average across all ratings.
-  const starsOf = (m: unknown) => Number((m as { stars?: number } | null)?.stars ?? 0);
-  const latestRating = new Map<string, number>();
-  for (const r of ratings) latestRating.set(r.businessId, starsOf(r.metadata));
-  const avgRating = ratings.length ? ratings.reduce((a, r) => a + starsOf(r.metadata), 0) / ratings.length : 0;
-  // Installed apps per shop: devices, and how many came from the Play Store vs Chrome's "Install app".
-  const inst = new Map<string, { devices: number; play: number; chrome: number }>();
-  for (const r of installs) {
-    const x = inst.get(r.businessId) ?? { devices: 0, play: 0, chrome: 0 };
-    x.devices += 1;
-    if ((r.metadata as { source?: string } | null)?.source === "playstore") x.play += 1;
-    else x.chrome += 1;
-    inst.set(r.businessId, x);
-  }
-  const installedShops = inst.size;
-  const installedDevices = installs.length;
-  const playDevices = [...inst.values()].reduce((a, x) => a + x.play, 0);
+  const { shops, daily, online } = fleet;
+  const now = nowMs();
+  const n = shops.length || 1;
 
-  type Stat = { today: number; todaySales: number; w: number; m: number; mSales: number; days7: Set<string> };
-  const stats = new Map<string, Stat>();
-  for (const inv of recent) {
-    const s = stats.get(inv.businessId) ?? { today: 0, todaySales: 0, w: 0, m: 0, mSales: 0, days7: new Set<string>() };
-    const amt = Number(inv.grandTotal);
-    s.m += 1;
-    s.mSales += amt;
-    if (inv.createdAt >= d7) {
-      s.w += 1;
-      s.days7.add(istDateKey(inv.createdAt));
-    }
-    if (inv.createdAt >= today) {
-      s.today += 1;
-      s.todaySales += amt;
-    }
-    stats.set(inv.businessId, s);
-  }
-  const lastBill = new Map(last.map((l) => [l.businessId, { at: l._max.createdAt, total: l._count._all, sales: Number(l._sum.grandTotal ?? 0) }]));
+  const last = daily[daily.length - 1];
+  const yesterday = daily[daily.length - 2];
+  const week = daily.slice(-7);
+  const prevWeek = daily.slice(-14, -7);
+  const sum = (arr: typeof daily, k: "bills" | "sales" | "signups") => arr.reduce((a, d) => a + d[k], 0);
+  const wau = shops.filter((s) => s.days7 > 0).length;
+  const prevWau = shops.filter((s) => s.pw > 0).length;
+  const newWeek = sum(week, "signups");
+  const paid = shops.filter((s) => s.plan.kind === "Paid").length;
+  const trial = shops.filter((s) => s.plan.kind === "Trial").length;
+  const installed = shops.filter((s) => s.devices > 0).length;
 
-  const rows = businesses
-    .map((b) => {
-      const s = stats.get(b.id);
-      const lb = lastBill.get(b.id);
-      const status = !lb?.at ? "New" : s?.today ? "Active today" : s?.w ? "This week" : "Inactive";
-      return { b, s, lb, status };
-    })
-    .sort((x, y) => (y.lb?.at?.getTime() ?? 0) - (x.lb?.at?.getTime() ?? 0));
+  // Attention
+  const atRisk = shops.filter((s) => (s.plan.kind === "Paid" || s.plan.kind === "Trial") && s.lastBillAt && now - s.lastBillAt.getTime() > 3 * 86_400_000);
+  const printing = shops.filter((s) => s.printFails7 >= 2);
+  const trialsEnding = shops.filter((s) => s.plan.kind === "Trial" && s.plan.endDate && s.plan.endDate.getTime() - now < 7 * 86_400_000);
+  const stuck = shops.filter((s) => !s.lastBillAt && now - s.createdAt.getTime() > 86_400_000 && now - s.createdAt.getTime() < 14 * 86_400_000);
 
-  const activeToday = rows.filter((r) => r.status === "Active today").length;
-  const activeWeek = rows.filter((r) => r.s?.w).length;
-  const billsToday = rows.reduce((a, r) => a + (r.s?.today ?? 0), 0);
-  const salesToday = rows.reduce((a, r) => a + (r.s?.todaySales ?? 0), 0);
-  const newThisWeek = businesses.filter((b) => b.createdAt >= d7).length;
+  // Funnel
+  const funnel = [
+    { label: "Signed up", value: shops.length },
+    { label: "Added products", value: shops.filter((s) => s.products > 0).length },
+    { label: "First bill", value: shops.filter((s) => s.allBills > 0).length },
+    { label: "Used 3+ days / wk", value: shops.filter((s) => s.days7 >= 3).length },
+    { label: "Installed app", value: shops.filter((s) => s.allBills > 0 && s.devices > 0).length },
+    { label: "Paying", value: paid },
+  ];
 
-  const fmtWhen = (d?: Date | null) =>
-    d ? d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }) : "—";
-  const tone: Record<string, string> = {
-    "Active today": "bg-success-soft text-success",
-    "This week": "bg-accent-soft text-brand-dark",
-    Inactive: "bg-danger-soft text-danger",
-    New: "bg-paper text-muted",
-  };
+  const stages: Stage[] = ["Active today", "This week", "Slipping", "Inactive", "Onboarding"];
+  const stageCount = (st: Stage) => shops.filter((s) => s.stage === st).length;
+  const stageColor: Record<Stage, string> = { "Active today": "#16a34a", "This week": "#0f766e", Slipping: "#d97706", Inactive: "#dc2626", Onboarding: "#2563eb" };
+
+  const langs = new Map<string, number>();
+  for (const s of shops) langs.set(s.language, (langs.get(s.language) ?? 0) + 1);
+  const models = new Map<string, number>();
+  for (const s of shops) if (s.printer?.bluetooth) models.set(s.printer.bluetooth, (models.get(s.printer.bluetooth) ?? 0) + 1);
+
+  const adoption = [
+    { label: "Bluetooth printer connected", v: shops.filter((s) => s.printer?.bluetooth).length },
+    { label: "App installed", v: installed },
+    { label: "More than one login (staff)", v: shops.filter((s) => s.staff > 1).length },
+    { label: "Udhaari (credit) in use", v: udhaari.length },
+    { label: "Expenses tracked", v: expenseShops.length },
+    { label: "GST billing", v: shops.filter((s) => s.gst).length },
+    { label: "Logo on bill", v: shops.filter((s) => s.printer?.logo).length },
+    { label: "Regional bill language", v: shops.filter((s) => s.printer?.billLanguage && s.printer.billLanguage !== "en").length },
+    { label: "Kitchen screen", v: shops.filter((s) => s.kitchenEnabled).length },
+    { label: "Tiffin subscriptions", v: tiffinShops.length },
+  ].sort((a, b) => b.v - a.v);
+
+  const top = [...shops].filter((s) => s.wSales > 0).sort((a, b) => b.wSales - a.wSales).slice(0, 8);
+  const newest = shops.slice(0, 6);
+  const hour = new Date(now + 330 * 60_000).getUTCHours();
+  const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 p-4 lg:p-6">
-      <AdminNav active="overview" />
-      <div>
-        <h1 className="text-2xl font-extrabold text-ink sm:text-[28px]">Billo usage</h1>
-        <p className="text-base text-muted">Every shop on Billo and how much it&apos;s really used. Visible only to the Billo team.</p>
+    <Page>
+      <PageHeader
+        title={`${hello}, ${session.name.split(" ")[0]}`}
+        subtitle={`Here's how Billo is doing right now · ${new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}`}
+        actions={
+          <>
+            <Link href="/admin/support" className="adm-btn"><AlertTriangle /> Support center</Link>
+            <Link href="/admin/shops" className="adm-btn primary"><Store /> All shops</Link>
+          </>
+        }
+      />
+
+      {(atRisk.length > 0 || printing.length > 0 || trialsEnding.length > 0 || stuck.length > 0) && (
+        <div className="adm-grid adm-g2" style={{ marginBottom: 16 }}>
+          {atRisk.length > 0 && (
+            <div className="adm-alert red"><AlertTriangle /><span><b>{atRisk.length} paying / trial shop{atRisk.length > 1 ? "s" : ""}</b> {atRisk.length > 1 ? "haven't" : "hasn't"} billed in 3+ days — call before they churn. <Link href="/admin/support#risk">See list <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link></span></div>
+          )}
+          {printing.length > 0 && (
+            <div className="adm-alert amber"><Printer /><span><b>{printing.length} shop{printing.length > 1 ? "s" : ""}</b> had printer failures this week. <Link href="/admin/support#printing">Fix now <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link></span></div>
+          )}
+          {trialsEnding.length > 0 && (
+            <div className="adm-alert blue"><Clock3 /><span><b>{trialsEnding.length} free trial{trialsEnding.length > 1 ? "s" : ""}</b> {trialsEnding.length > 1 ? "end" : "ends"} within 7 days — good time to pitch the paid plan. <Link href="/admin/support#trials">See shops <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link></span></div>
+          )}
+          {stuck.length > 0 && (
+            <div className="adm-alert amber"><Store /><span><b>{stuck.length} new shop{stuck.length > 1 ? "s" : ""}</b> signed up but never made a bill. <Link href="/admin/support#stuck">Help them start <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link></span></div>
+          )}
+        </div>
+      )}
+
+      <div className="adm-kpis">
+        <Kpi icon={Store} label="Total shops" value={shops.length} delta={{ now: newWeek, before: sum(prevWeek, "signups") }} sub={`+${newWeek} this week`} spark={daily.map((d) => d.signups)} href="/admin/shops" />
+        <Kpi icon={Zap} label="Active today" value={last?.active ?? 0} delta={{ now: last?.active ?? 0, before: yesterday?.active ?? 0 }} sub={`of ${shops.length} · vs yesterday`} spark={daily.map((d) => d.active)} href="/admin/shops?stage=today" />
+        <Kpi icon={ReceiptText} label="Bills today" value={(last?.bills ?? 0).toLocaleString("en-IN")} delta={{ now: last?.bills ?? 0, before: yesterday?.bills ?? 0 }} sub="vs yesterday" spark={daily.map((d) => d.bills)} />
+        <Kpi icon={IndianRupee} label="Billed through Billo today" value={inrShort(last?.sales ?? 0)} delta={{ now: last?.sales ?? 0, before: yesterday?.sales ?? 0 }} sub="vs yesterday" spark={daily.map((d) => d.sales)} />
+        <Kpi icon={CalendarCheck} label="Weekly active shops" value={wau} delta={{ now: wau, before: prevWau }} sub={`${Math.round((wau / n) * 100)}% of all shops`} />
+        <Kpi icon={Crown} label="MRR" value={inr(fleet.mrr)} sub={`${paid} paid · ${trial} on trial`} href="/admin/subscriptions" />
+        <Kpi icon={Smartphone} label="App installed" value={installed} sub={`${Math.round((installed / n) * 100)}% of shops · ${shops.reduce((a, s) => a + s.play, 0)} via Play Store`} />
+        <Kpi icon={Star} label="App rating" value={fleet.ratings.count ? `${fleet.ratings.avg.toFixed(1)} ★` : "—"} sub={`${fleet.ratings.count} ratings`} />
       </div>
 
-      <section className="card p-4">
-        <div className="flex items-center gap-2">
-          <span className="relative flex h-3 w-3">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-success" />
-          </span>
-          <h2 className="text-lg font-bold text-ink">Online now: {online.length}</h2>
-          <span className="text-sm text-muted">· {active15} in the last 15 min · refresh to update</span>
-        </div>
-        {online.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Nobody has Billo open right now.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-border">
-            {online.map((o) => (
-              <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span>
-                  <b className="text-ink">{o.user.name}</b> <span className="text-muted">· {o.role}</span> ·{" "}
-                  <Link href={`/admin/shops/${o.business.id}`} className="font-semibold text-brand hover:underline">{o.business.name}</Link>
-                </span>
-                <span className="text-xs text-muted">
-                  on {o.lastSeenPath ?? "—"} · {fmtWhen(o.lastSeenAt)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <div className="adm-grid adm-g21" style={{ marginTop: 16 }}>
+        <Card title="Bills per day" subtitle={`Last 30 days · ${sum(daily, "bills").toLocaleString("en-IN")} bills · ${inr(sum(daily, "sales"))} billed`}>
+          <Bars data={daily.map((d) => ({ label: dayLabel(d.key), value: d.bills, extra: `${d.active} shops · ${inr(d.sales)}` }))} format={(v) => `${v.toLocaleString("en-IN")} bills`} first={dayLabel(daily[0]?.key ?? "")} />
+        </Card>
+        <Card
+          title={<span className="adm-live"><i /> Online now · {online.length}</span>}
+          subtitle={`${fleet.active15} people in the last 15 min`}
+        >
+          {online.length === 0 ? (
+            <p className="adm-empty" style={{ padding: "18px 0" }}>Nobody has Billo open right now.</p>
+          ) : (
+            <ul className="adm-list" style={{ maxHeight: 236, overflowY: "auto" }}>
+              {online.slice(0, 12).map((o) => (
+                <li key={o.id}>
+                  <Link href={`/admin/shops/${o.businessId}`} className="grow">
+                    <b>{o.businessName}</b>
+                    <small>{o.name} · {o.role.toLowerCase()}{o.lastSeenPath ? ` · on ${o.lastSeenPath}` : ""}</small>
+                  </Link>
+                  <span className="adm-meter-v">{ago(o.lastSeenAt, now)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
 
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Kpi label="Shops" value={String(businesses.length)} />
-        <Kpi label="Active today" value={String(activeToday)} />
-        <Kpi label="Active this week" value={String(activeWeek)} />
-        <Kpi label="New this week" value={String(newThisWeek)} />
-        <Kpi label="Bills today" value={String(billsToday)} />
-        <Kpi label="Sales today" value={formatINR(salesToday)} />
-        <Kpi label="Income — all shops, all time" value={formatINR(last.reduce((a, l) => a + Number(l._sum.grandTotal ?? 0), 0))} />
-        <Kpi label="Bills — all time" value={String(last.reduce((a, l) => a + l._count._all, 0))} />
-        <Kpi label="Shops with app installed" value={String(installedShops)} />
-        <Kpi label="Rating" value={ratings.length ? `${avgRating.toFixed(1)} ★` : "—"} />
-        <Kpi label="Ratings given" value={String(ratings.length)} />
-        <Kpi label="Installed devices" value={`${installedDevices} (${playDevices} Play Store)`} />
-      </section>
+      <div className="adm-grid adm-g21" style={{ marginTop: 16 }}>
+        <Card title="Activation funnel" subtitle="Where new shops drop off — from sign-up to paying">
+          <Funnel steps={funnel} />
+        </Card>
+        <Card title="Shop status" subtitle="Based on their last bill">
+          {stages.map((st) => (
+            <Meter key={st} label={<Badge tone={STAGE_TONE[st]} dot>{st}</Badge>} value={stageCount(st)} total={shops.length} color={stageColor[st]} />
+          ))}
+          <div style={{ borderTop: "1px solid var(--a-line-2)", marginTop: 16, paddingTop: 14 }}>
+            <p className="adm-kpi-l" style={{ marginBottom: 10 }}>Plans</p>
+            <div className="adm-chips">
+              {(["Paid", "Trial", "Free", "Expired"] as const).map((k) => (
+                <Badge key={k} tone={PLAN_TONE[k]}>{k} · {shops.filter((s) => s.plan.kind === k).length}</Badge>
+              ))}
+            </div>
+          </div>
+        </Card>
+      </div>
 
-      <div className="card overflow-x-auto">
-        <form className="flex gap-2 p-3" action="/admin">
-          <input name="q" defaultValue={term} placeholder="Search shop, city, owner email or mobile" aria-label="Search shops" className="min-h-11 flex-1 rounded-xl border border-border bg-surface px-3 text-base outline-none focus:border-brand" />
-          <button type="submit" className="btn btn-primary">Search</button>
-        </form>
-        <table className="w-full min-w-[900px] text-sm">
-          <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
-            <tr>
-              <th className="p-3">Shop</th>
-              <th className="p-3">Owner</th>
-              <th className="p-3">Status</th>
-              <th className="p-3 text-right">Today</th>
-              <th className="p-3 text-right">7 days</th>
-              <th className="p-3 text-right">Days used (7)</th>
-              <th className="p-3 text-right">30 days</th>
-              <th className="p-3 text-right">All time</th>
-              <th className="p-3">App</th>
-              <th className="p-3">Last bill</th>
-              <th className="p-3">Joined</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ b, s, lb, status }) => {
-              const owner = b.staff[0]?.user;
+      <div className="adm-grid adm-g3" style={{ marginTop: 16 }}>
+        <Card title="Feature adoption" subtitle="Share of all shops using each feature">
+          {adoption.map((a) => <Meter key={a.label} label={a.label} value={a.v} total={shops.length} />)}
+        </Card>
+        <Card title="App language" subtitle="What staff see the app in">
+          {[...langs.entries()].sort((a, b) => b[1] - a[1]).map(([code, c]) => (
+            <Meter key={code} label={LANGUAGES.find((l) => l.code === code)?.label ?? code} value={c} total={shops.length} color="#6d28d9" />
+          ))}
+        </Card>
+        <Card title="Printer models" subtitle="Bluetooth name of each shop's printer">
+          {models.size === 0 ? (
+            <p className="adm-empty">No Bluetooth printers connected yet.</p>
+          ) : (
+            [...models.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([m, c]) => (
+              <Meter key={m} label={m} value={c} total={[...models.values()].reduce((a, x) => a + x, 0)} color="#1d4ed8" />
+            ))
+          )}
+        </Card>
+      </div>
+
+      <div className="adm-grid adm-g21" style={{ marginTop: 16 }}>
+        <Card title="Top shops this week" subtitle="By amount billed in the last 7 days" action={<Link href="/admin/shops?sort=week" className="adm-card-link">All shops <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link>} flush>
+          <div className="adm-tw">
+            <table className="adm-table" style={{ minWidth: 560 }}>
+              <thead><tr><th>Shop</th><th className="r">Bills</th><th className="r">Billed</th><th>Trend</th><th>Health</th></tr></thead>
+              <tbody>
+                {top.length === 0 && <tr><td colSpan={5} className="adm-empty">No bills this week yet.</td></tr>}
+                {top.map((s) => (
+                  <tr key={s.id}>
+                    <td><ShopCell id={s.id} name={s.name} sub={[s.city, s.plan.name].filter(Boolean).join(" · ")} /></td>
+                    <td className="r num">{s.w}</td>
+                    <td className="r num" style={{ fontWeight: 800 }}>{inr(s.wSales)}</td>
+                    <td>{s.pwSales ? <span className={`adm-delta ${s.wSales >= s.pwSales ? "up" : "down"}`}>{s.wSales >= s.pwSales ? "▲" : "▼"} {Math.abs(Math.round(((s.wSales - s.pwSales) / s.pwSales) * 100))}%</span> : <span className="adm-delta up">new</span>}</td>
+                    <td><Health score={s.health} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <Card title="Newest sign-ups" subtitle="Setup progress of the latest shops" action={<Link href="/admin/shops?sort=new" className="adm-card-link">See all</Link>}>
+          <ul className="adm-list">
+            {newest.map((s) => {
+              const steps = [s.products > 0, s.allBills > 0, Boolean(s.printer?.bluetooth), s.devices > 0];
+              const done = steps.filter(Boolean).length;
               return (
-                <tr key={b.id} className="border-t border-border align-top">
-                  <td className="p-3">
-                    <Link href={`/admin/shops/${b.id}`} className="font-bold text-brand hover:underline">{b.name} →</Link>
-                    <p className="text-xs text-muted">{[b.city, b.phone].filter(Boolean).join(" · ") || "—"}</p>
-                    <p className="text-xs text-muted">
-                      {b._count.products} items · {b._count.staff} staff
-                    </p>
-                    {latestRating.get(b.id) ? <p className="text-xs font-bold text-accent-dark">{"★".repeat(latestRating.get(b.id)!)}{"☆".repeat(5 - latestRating.get(b.id)!)}</p> : null}
-                  </td>
-                  <td className="p-3">
-                    <p className="text-ink">{owner?.name ?? "—"}</p>
-                    <p className="text-xs text-muted">{owner?.email ?? ""}</p>
-                  </td>
-                  <td className="p-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${tone[status]}`}>{status}</span>
-                  </td>
-                  <td className="p-3 text-right tabular">
-                    <p className="font-semibold text-ink">{s?.today ?? 0} bills</p>
-                    <p className="text-xs text-muted">{formatINR(s?.todaySales ?? 0)}</p>
-                  </td>
-                  <td className="p-3 text-right tabular">{s?.w ?? 0}</td>
-                  <td className="p-3 text-right tabular">{s?.days7.size ?? 0} / 7</td>
-                  <td className="p-3 text-right tabular">
-                    <p>{s?.m ?? 0}</p>
-                    <p className="text-xs text-muted">{formatINR(s?.mSales ?? 0)}</p>
-                  </td>
-                  <td className="p-3 text-right tabular">
-                    <p>{lb?.total ?? 0}</p>
-                    <p className="text-xs font-semibold text-ink">{formatINR(lb?.sales ?? 0)}</p>
-                  </td>
-                  <td className="p-3 whitespace-nowrap">
-                    {inst.get(b.id) ? (
-                      <>
-                        <p className="font-semibold text-success">📱 {inst.get(b.id)!.devices} device{inst.get(b.id)!.devices > 1 ? "s" : ""}</p>
-                        <p className="text-xs text-muted">
-                          {[inst.get(b.id)!.play ? `${inst.get(b.id)!.play} Play Store` : "", inst.get(b.id)!.chrome ? `${inst.get(b.id)!.chrome} Chrome` : ""].filter(Boolean).join(" · ")}
-                        </p>
-                      </>
-                    ) : (
-                      <span className="text-xs text-muted">Browser only</span>
-                    )}
-                  </td>
-                  <td className="p-3 whitespace-nowrap">{fmtWhen(lb?.at)}</td>
-                  <td className="p-3 whitespace-nowrap">{fmtWhen(b.createdAt)}</td>
-                </tr>
+                <li key={s.id}>
+                  <Link href={`/admin/shops/${s.id}`} className="grow">
+                    <b>{s.name}</b>
+                    <small>{[s.city, ago(s.createdAt, now)].filter(Boolean).join(" · ")}</small>
+                  </Link>
+                  <Badge tone={done === 4 ? "green" : done >= 2 ? "teal" : "amber"}>{done}/4 set up</Badge>
+                </li>
               );
             })}
-          </tbody>
-        </table>
+          </ul>
+          <p className="adm-foot" style={{ marginTop: 10 }}>Steps: products · first bill · printer · app installed</p>
+        </Card>
       </div>
-      <p className="text-xs text-muted">Counts skip cancelled and refunded bills. Days are India time.</p>
-    </div>
-  );
-}
 
-function Kpi({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-xl font-extrabold tabular text-ink">{value}</p>
-    </div>
+      <p className="adm-foot">Counts skip cancelled and refunded bills. Days are India time. Health = recent use, days used, app, products, printer and staff.</p>
+    </Page>
   );
 }

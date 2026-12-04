@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, X, Search, Pencil } from "lucide-react";
+import { Plus, X, Search, Pencil, Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ImagePicker } from "@/components/dashboard/ImagePicker";
 import { ProductImage } from "@/components/ui/ProductImage";
@@ -12,6 +12,9 @@ import { Spinner } from "@/components/ui/Spinner";
 import { formatINR, cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
 import { useCatalogStore, type ManagedProduct } from "@/stores/catalogStore";
+import { useTr } from "@/lib/i18n/useTr";
+import { Toggle } from "@/components/ui/Toggle";
+import { useStalls } from "@/lib/stalls/client";
 
 type ProductRow = ManagedProduct;
 
@@ -27,6 +30,9 @@ const productSchema = z.object({
   currentStock: z.coerce.number().min(0),
   minStock: z.coerce.number().min(0),
   imageUrl: z.string().nullable().optional(),
+  alias: z.string().max(120).optional(),
+  sizeGroup: z.string().optional(),
+  sizeLabel: z.string().optional(),
 });
 type ProductFormInput = z.input<typeof productSchema>;
 type ProductFormValues = z.infer<typeof productSchema>;
@@ -43,6 +49,7 @@ function Thumbnail({ url, size = 44 }: { url: string | null; size?: number }) {
 }
 
 export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean; openNew?: boolean }) {
+  const tr = useTr();
   const products = useCatalogStore((s) => s.managedProducts);
   const categories = useCatalogStore((s) => s.categories);
   const loading = useCatalogStore((s) => s.loadingManaged);
@@ -52,6 +59,11 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
 
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  // Stalls: filter and show the stall of each product
+  const stallsCfg = useStalls();
+  const stallsOn = stallsCfg.enabled && stallsCfg.stalls.length > 0;
+  const [stallFilter, setStallFilter] = useState("");
+  const stallOf = (p: ProductRow) => (stallsOn ? stallsCfg.stalls.find((s) => s.id === (p.stallId ?? (p.categoryId ? stallsCfg.categoryStall[p.categoryId] : undefined))) ?? null : null);
   const [formOpen, setFormOpen] = useState(openNew);
   const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -72,18 +84,20 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
   const filtered = useMemo(() => {
     return products.filter((p) => {
       if (categoryFilter && p.categoryId !== categoryFilter) return false;
+      if (stallsOn && stallFilter && (stallFilter === "none" ? !!stallOf(p) : stallOf(p)?.id !== stallFilter)) return false;
       if (query && !p.name.toLowerCase().includes(query.toLowerCase()) && !(p.sku ?? "").toLowerCase().includes(query.toLowerCase()))
         return false;
       return true;
     });
-  }, [products, query, categoryFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, query, categoryFilter, stallFilter, stallsCfg]);
 
   async function handleDelete(id: string) {
-    if (!confirm("Remove this product from the menu?")) return;
+    if (!confirm(tr("Remove this product from the menu?"))) return;
     const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
     if (res.ok) {
       removeManagedProduct(id);
-      toast.success("Product removed");
+      toast.success(tr("Product removed"));
     }
   }
 
@@ -93,13 +107,13 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
     <div className="mx-auto w-full max-w-7xl space-y-4 p-4 lg:p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-ink">Products</h1>
-          <p className="text-sm text-muted">{products.length} products</p>
+          <h1 className="text-2xl font-extrabold text-ink">{tr("Products")}</h1>
+          <p className="text-sm text-muted">{tr("{n} products", { n: products.length })}</p>
         </div>
         {canEdit && (
           <Button onClick={() => setFormOpen(true)}>
             <span className="inline-flex items-center gap-1.5">
-              <Plus className="h-4 w-4" /> Add Product
+              <Plus className="h-4 w-4" /> {tr("Add Product")}
             </span>
           </Button>
         )}
@@ -111,7 +125,7 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search product or SKU…"
+            placeholder={tr("Search product or SKU…")}
             className="flex-1 bg-transparent py-2.5 text-base outline-none"
           />
         </div>
@@ -120,13 +134,24 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
           onChange={(e) => setCategoryFilter(e.target.value || null)}
           className="touch-target rounded-xl border border-border bg-surface px-3 text-base"
         >
-          <option value="">All categories</option>
+          <option value="">{tr("All categories")}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
+        {stallsOn && (
+          <select value={stallFilter} onChange={(e) => setStallFilter(e.target.value)} className="touch-target rounded-xl border border-border bg-surface px-3 text-base" aria-label={tr("Stall")}>
+            <option value="">{tr("All stalls")}</option>
+            {stallsCfg.stalls.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.name}
+              </option>
+            ))}
+            <option value="none">{tr("No stall")}</option>
+          </select>
+        )}
       </div>
 
       {showBoot ? (
@@ -135,8 +160,8 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
-          <p className="text-base text-muted mb-3">No products yet</p>
-          {canEdit && <Button onClick={() => setFormOpen(true)}>Add Product</Button>}
+          <p className="text-base text-muted mb-3">{tr("No products yet")}</p>
+          {canEdit && <Button onClick={() => setFormOpen(true)}>{tr("Add Product")}</Button>}
         </div>
       ) : (
         <>
@@ -150,7 +175,10 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
                     <p className="truncate font-bold text-ink">
                       {p.name} {p.shared && <SharedTag />}
                     </p>
-                    <p className="truncate text-xs text-muted">{p.categoryName ?? "No category"} · GST {p.gstPercent}%</p>
+                    <p className="truncate text-xs text-muted">
+                      {stallOf(p) && <StallChip stall={stallOf(p)!} />}
+                      {p.categoryName ?? tr("No category")} · GST {p.gstPercent}%
+                    </p>
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="font-extrabold text-ink tabular">{formatINR(p.sellingPrice)}</p>
@@ -160,10 +188,10 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
                 {canEdit && !p.shared && (
                   <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3">
                     <button onClick={() => setEditingProduct(p)} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border text-sm font-semibold text-ink-soft hover:bg-paper">
-                      <Pencil className="h-4 w-4" /> Edit
+                      <Pencil className="h-4 w-4" /> {tr("Edit")}
                     </button>
                     <button onClick={() => handleDelete(p.id)} className="flex min-h-11 items-center justify-center rounded-xl border border-danger/30 text-sm font-semibold text-danger hover:bg-danger-soft">
-                      Remove
+                      {tr("Remove")}
                     </button>
                   </div>
                 )}
@@ -175,9 +203,9 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-paper text-left text-xs font-semibold uppercase tracking-wide text-muted">
-                <th className="p-3">Product</th>
-                <th className="hidden p-3 lg:table-cell">Category</th>
-                <th className="p-3 text-right">Price</th>
+                <th className="p-3">{tr("Product")}</th>
+                <th className="hidden p-3 lg:table-cell">{tr("Category")}</th>
+                <th className="p-3 text-right">{tr("Price")}</th>
                 <th className="hidden p-3 text-right lg:table-cell">GST</th>
                 {canEdit && <th className="p-3" />}
               </tr>
@@ -193,27 +221,30 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
                           <p className="font-bold text-ink">
                             {p.name} {p.shared && <SharedTag />}
                           </p>
-                          {p.sku && <p className="text-sm text-muted">SKU: {p.sku}</p>}
+                          {p.sku && <p className="text-sm text-muted">{tr("SKU: {sku}", { sku: p.sku })}</p>}
                         </div>
                       </div>
                     </td>
-                    <td className="hidden p-3 text-ink-soft lg:table-cell">{p.categoryName ?? "—"}</td>
+                    <td className="hidden p-3 text-ink-soft lg:table-cell">
+                      {stallOf(p) && <StallChip stall={stallOf(p)!} />}
+                      {p.categoryName ?? "—"}
+                    </td>
                     <td className="p-3 text-right tabular font-bold">{formatINR(p.sellingPrice)}</td>
                     <td className="hidden p-3 text-right tabular text-ink-soft lg:table-cell">{p.gstPercent}%</td>
-                    {canEdit && p.shared && <td className="p-3 text-right text-xs text-muted">Edit in main shop</td>}
+                    {canEdit && p.shared && <td className="p-3 text-right text-xs text-muted">{tr("Edit in main shop")}</td>}
                     {canEdit && !p.shared && (
                       <td className="p-3 text-right whitespace-nowrap">
                         <button
                           onClick={() => setEditingProduct(p)}
                           className="mr-3 inline-flex items-center gap-1 text-sm font-bold text-ink-soft hover:underline"
                         >
-                          <Pencil className="h-3.5 w-3.5" /> Edit
+                          <Pencil className="h-3.5 w-3.5" /> {tr("Edit")}
                         </button>
                         <button
                           onClick={() => handleDelete(p.id)}
                           className="text-sm font-bold text-danger hover:underline"
                         >
-                          Remove
+                          {tr("Remove")}
                         </button>
                       </td>
                     )}
@@ -246,6 +277,10 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
               minStock: p.minStock,
               status: "ACTIVE",
               imageUrl: p.imageUrl ?? null,
+              alias: p.alias || null,
+              sizeGroup: p.sizeGroup ?? null,
+              sizeLabel: p.sizeLabel ?? null,
+              stallId: p.stallId ?? null,
             });
             setFormOpen(false);
           }}
@@ -274,45 +309,119 @@ function AddProductSheet({
 }: {
   categories: { id: string; name: string }[];
   onClose: () => void;
-  onCreated: (p: ProductFormValues & { id: string }) => void;
+  onCreated: (p: ProductFormValues & { id: string; stallId?: string | null }) => void;
 }) {
+  const tr = useTr();
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const {
     register,
     control,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<ProductFormInput, unknown, ProductFormValues>({
     resolver: zodResolver(productSchema),
     defaultValues: { unit: "pc", gstPercent: 5, purchasePrice: 0, currentStock: 0, minStock: 0, imageUrl: null },
   });
   const watchedName = useWatch({ control, name: "name" });
+  // Stalls: which stall sells it (remembers the last one picked on this phone)
+  const stallsCfg = useStalls();
+  const stallsOn = stallsCfg.enabled && stallsCfg.stalls.length > 0;
+  const [stallId, setStallId] = useState<string>(() => {
+    try {
+      return localStorage.getItem("billo-last-stall") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const pickStall = (id: string) => {
+    setStallId(id);
+    try {
+      localStorage.setItem("billo-last-stall", id);
+    } catch {
+      /* ignore */
+    }
+  };
+  const chosenStall = stallsOn && stallsCfg.stalls.some((x) => x.id === stallId) ? stallId : null;
+  // Sizes: one product per size (Biryani (Half), Biryani (Full)) shown as ONE tile on Billing.
+  const [sizesOn, setSizesOn] = useState(false);
+  const [sizes, setSizes] = useState<{ label: string; price: string }[]>([
+    { label: "Half", price: "" },
+    { label: "Full", price: "" },
+  ]);
+  const setSize = (i: number, patch: Partial<{ label: string; price: string }>) => {
+    const next = sizes.map((x, j) => (j === i ? { ...x, ...patch } : x));
+    setSizes(next);
+    const first = next.find((x) => Number(x.price) > 0);
+    if (first) setValue("sellingPrice", Number(first.price));
+  };
 
   async function onSubmit(values: ProductFormValues) {
+    if (sizesOn) return submitSizes(values);
     setSubmitting(true);
     setServerError(null);
     const res = await fetch("/api/products", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...values, imageUrl: values.imageUrl ?? undefined, trackInventory: false }),
+      body: JSON.stringify({ ...values, categoryId: values.categoryId || undefined, imageUrl: values.imageUrl ?? undefined, trackInventory: false, stallId: chosenStall }),
     });
     setSubmitting(false);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      setServerError(body.error ?? "Unable to save the product.");
+      setServerError(body.error ?? tr("Unable to save the product."));
       return;
     }
     const body = await res.json();
-    toast.success("Product saved");
-    onCreated({ ...values, id: body.product.id });
+    toast.success(tr("Product saved"));
+    onCreated({ ...values, id: body.product.id, stallId: chosenStall });
+  }
+
+  async function submitSizes(values: ProductFormValues) {
+    const filled = sizes.map((x) => ({ label: x.label.trim(), price: Number(x.price) })).filter((x) => x.label || x.price > 0);
+    if (filled.some((x) => !x.label)) {
+      setServerError(tr("Give every size a name (e.g. Half, Full)."));
+      return;
+    }
+    if (filled.some((x) => !(x.price > 0))) {
+      setServerError(tr("Enter a price for every size."));
+      return;
+    }
+    const rows = filled;
+    if (rows.length < 2) {
+      setServerError(tr("Add at least 2 sizes with a price."));
+      return;
+    }
+    setSubmitting(true);
+    setServerError(null);
+    const group = values.name.trim();
+    const created: (ProductFormValues & { id: string; stallId?: string | null })[] = [];
+    for (const r of rows) {
+      const v = { ...values, name: `${group} (${r.label})`, sellingPrice: r.price, sizeGroup: group, sizeLabel: r.label, stallId: chosenStall };
+      const res = await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...v, categoryId: v.categoryId || undefined, imageUrl: v.imageUrl ?? undefined, trackInventory: false }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setServerError(body.error ?? tr("Unable to save the product."));
+        break;
+      }
+      created.push({ ...v, id: (await res.json()).product.id });
+    }
+    setSubmitting(false);
+    if (!created.length) return;
+    toast.success(tr("{n} sizes saved", { n: created.length }));
+    void useCatalogStore.getState().ensurePosCatalog({ force: true });
+    for (const c of created) onCreated(c);
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="text-lg font-bold text-ink">Add Product</h2>
+          <h2 className="text-lg font-bold text-ink">{tr("Add Product")}</h2>
           <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper">
             <X className="h-5 w-5" />
           </button>
@@ -329,7 +438,7 @@ function AddProductSheet({
           </Field>
           <Field label="Category">
             <select {...register("categoryId")} className="field">
-              <option value="">No category</option>
+              <option value="">{tr("No category")}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -337,24 +446,100 @@ function AddProductSheet({
               ))}
             </select>
           </Field>
-          <Field label="SKU / Quantity">
-            <input {...register("sku")} className="field" placeholder="e.g. 1 plate, 2 pcs, Half" />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Price (₹)" error={errors.sellingPrice?.message}>
-              <input type="number" step="0.01" inputMode="decimal" {...register("sellingPrice")} className="field" placeholder="60" />
-            </Field>
-            <Field label="GST %">
-              <input type="number" step="0.01" inputMode="decimal" {...register("gstPercent")} className="field" />
-            </Field>
-          </div>
+          {stallsOn && <StallPicker stalls={stallsCfg.stalls} value={chosenStall ?? ""} onChange={pickStall} />}
+
+          <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-paper px-3">
+            <span>
+              <span className="block text-sm font-bold text-ink">{tr("Has sizes (Half / Full, Small / Large)")}</span>
+              <span className="block text-xs text-muted">{tr("One tile on Billing — tap it and pick the size")}</span>
+            </span>
+            <Toggle checked={sizesOn} onChange={setSizesOn} label={tr("Has sizes")} />
+          </label>
+
+          {sizesOn ? (
+            <div className="space-y-2">
+              {/* Quick picks */}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ["Half", "Full"],
+                  ["Small", "Large"],
+                  ["Small", "Medium", "Large"],
+                  ["1 pc", "2 pcs"],
+                ].map((set) => (
+                  <button
+                    key={set.join("/")}
+                    type="button"
+                    onClick={() => setSizes(set.map((label, k) => ({ label, price: sizes[k]?.price ?? "" })))}
+                    className="rounded-full border border-border bg-paper px-3 py-1.5 text-xs font-bold text-ink-soft hover:border-brand/40"
+                  >
+                    {set.join(" / ")}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 7.5rem 2.25rem", gap: 8, alignItems: "center" }}>
+                <span className="text-xs font-semibold text-muted">{tr("Size")}</span>
+                <span className="text-xs font-semibold text-muted">{tr("Price (₹)")}</span>
+                <span />
+                {sizes.map((x, i) => (
+                  <Fragment key={i}>
+                    <input
+                      value={x.label}
+                      onChange={(e) => setSize(i, { label: e.target.value })}
+                      className="field"
+                      style={{ width: "100%", minWidth: 0 }}
+                      placeholder={tr("Size (e.g. Half)")}
+                      aria-label={tr("Size")}
+                    />
+                    <input
+                      value={x.price}
+                      onChange={(e) => setSize(i, { price: e.target.value.replace(/[^\d.]/g, "") })}
+                      inputMode="decimal"
+                      className="field"
+                      style={{ width: "100%", minWidth: 0 }}
+                      placeholder="₹"
+                      aria-label={tr("Price (₹)")}
+                    />
+                    {sizes.length > 2 ? (
+                      <button type="button" onClick={() => setSizes(sizes.filter((_, j) => j !== i))} className="flex h-10 w-9 items-center justify-center rounded-xl text-muted hover:text-danger" aria-label={tr("Remove")}>
+                        <X className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </Fragment>
+                ))}
+              </div>
+              {sizes.length < 5 && (
+                <button type="button" onClick={() => setSizes([...sizes, { label: "", price: "" }])} className="text-sm font-bold text-brand">
+                  + {tr("Add size")}
+                </button>
+              )}
+              <Field label="GST %">
+                <input type="number" step="0.01" inputMode="decimal" {...register("gstPercent")} className="field" />
+              </Field>
+            </div>
+          ) : (
+            <>
+              <Field label="SKU / Quantity">
+                <input {...register("sku")} className="field" placeholder="e.g. 1 plate, 2 pcs, Half" />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Price (₹)" error={errors.sellingPrice?.message}>
+                  <input type="number" step="0.01" inputMode="decimal" {...register("sellingPrice")} className="field" placeholder="60" />
+                </Field>
+                <Field label="GST %">
+                  <input type="number" step="0.01" inputMode="decimal" {...register("gstPercent")} className="field" />
+                </Field>
+              </div>
+            </>
+          )}
 
           {serverError && (
             <p className="border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger rounded-xl">{serverError}</p>
           )}
 
           <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-            {submitting ? "Saving…" : "Save Product"}
+            {submitting ? tr("Saving…") : tr("Save Product")}
           </Button>
         </form>
       </div>
@@ -373,6 +558,7 @@ function EditProductSheet({
   onClose: () => void;
   onSaved: (p: ProductRow) => void;
 }) {
+  const tr = useTr();
   const [name, setName] = useState(product.name);
   const [categoryId, setCategoryId] = useState(product.categoryId ?? "");
   const [sku, setSku] = useState(product.sku ?? "");
@@ -381,6 +567,10 @@ function EditProductSheet({
   const [sellingPrice, setSellingPrice] = useState(String(product.sellingPrice));
   const [gstPercent, setGstPercent] = useState(String(product.gstPercent));
   const [imageUrl, setImageUrl] = useState<string | null>(product.imageUrl);
+  const [sizeLabel, setSizeLabel] = useState(product.sizeLabel ?? "");
+  const stallsCfg = useStalls();
+  const stallsOn = stallsCfg.enabled && stallsCfg.stalls.length > 0;
+  const [stallId, setStallId] = useState(product.stallId ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -398,15 +588,17 @@ function EditProductSheet({
         sellingPrice: parseFloat(sellingPrice) || 0,
         gstPercent: parseFloat(gstPercent) || 0,
         imageUrl: imageUrl ?? undefined,
+        ...(stallsOn ? { stallId: stallId || null } : {}),
+        ...(product.sizeGroup ? { sizeLabel: sizeLabel.trim() || null } : {}),
       }),
     });
     setSubmitting(false);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      setError(body.error ?? "Unable to save changes.");
+      setError(body.error ?? tr("Unable to save changes."));
       return;
     }
-    toast.success("Product updated");
+    toast.success(tr("Product updated"));
     void useCatalogStore.getState().ensurePosCatalog({ force: true }); // Billing screen picks up the change now
     onSaved({
       ...product,
@@ -418,6 +610,9 @@ function EditProductSheet({
       sellingPrice: parseFloat(sellingPrice) || 0,
       gstPercent: parseFloat(gstPercent) || 0,
       imageUrl,
+      alias: product.alias ?? null,
+      stallId: stallsOn ? stallId || null : product.stallId ?? null,
+      sizeLabel: product.sizeGroup ? sizeLabel.trim() || null : product.sizeLabel ?? null,
     });
   }
 
@@ -425,7 +620,7 @@ function EditProductSheet({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="text-lg font-bold text-ink">Edit Product</h2>
+          <h2 className="text-lg font-bold text-ink">{tr("Edit Product")}</h2>
           <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper">
             <X className="h-5 w-5" />
           </button>
@@ -438,7 +633,7 @@ function EditProductSheet({
           </Field>
           <Field label="Category">
             <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="field">
-              <option value="">No category</option>
+              <option value="">{tr("No category")}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -446,9 +641,18 @@ function EditProductSheet({
               ))}
             </select>
           </Field>
-          <Field label="SKU / Quantity">
-            <input value={sku} onChange={(e) => setSku(e.target.value)} className="field" placeholder="e.g. 1 plate, 2 pcs, Half" />
-          </Field>
+          {stallsOn && <StallPicker stalls={stallsCfg.stalls} value={stallId} onChange={setStallId} />}
+
+          {product.sizeGroup ? (
+            <Field label="Size">
+              <input value={sizeLabel} onChange={(e) => setSizeLabel(e.target.value)} className="field" placeholder="Half" />
+              <p className="mt-1 text-xs text-muted">{tr("Part of “{group}” — shown as one tile with its other sizes.", { group: product.sizeGroup })}</p>
+            </Field>
+          ) : (
+            <Field label="SKU / Quantity">
+              <input value={sku} onChange={(e) => setSku(e.target.value)} className="field" placeholder="e.g. 1 plate, 2 pcs, Half" />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Price (₹)">
               <input type="number" step="0.01" inputMode="decimal" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} className="field" />
@@ -463,7 +667,7 @@ function EditProductSheet({
           )}
 
           <Button className="w-full" size="lg" onClick={handleSubmit} loading={submitting}>
-            Save Changes
+            {tr("Save Changes")}
           </Button>
         </div>
       </div>
@@ -473,7 +677,8 @@ function EditProductSheet({
 
 /** Item from the owner's main shop menu — shows in every outlet; edit it in the main shop. */
 function SharedTag() {
-  return <span className="ml-1 inline-block rounded-full bg-brand-soft px-2 py-0.5 align-middle text-[11px] font-semibold text-brand-dark">Main menu</span>;
+  const tr = useTr();
+  return <span className="ml-1 inline-block rounded-full bg-brand-soft px-2 py-0.5 align-middle text-[11px] font-semibold text-brand-dark">{tr("Main menu")}</span>;
 }
 
 function Field({
@@ -485,11 +690,48 @@ function Field({
   error?: string;
   children: React.ReactNode;
 }) {
+  const tr = useTr();
   return (
     <div>
-      <label className="field-label">{label}</label>
+      <label className="field-label">{tr(label)}</label>
       {children}
-      {error && <p className="mt-1 text-sm text-danger">{error}</p>}
+      {error && <p className="mt-1 text-sm text-danger">{tr(error)}</p>}
     </div>
+  );
+}
+
+/** Stalls feature: pick which stall sells this product (like picking a category). */
+function StallPicker({ stalls, value, onChange }: { stalls: { id: string; name: string; color: string }[]; value: string; onChange: (id: string) => void }) {
+  const tr = useTr();
+  return (
+    <div>
+      <p className="field-label">{tr("Stall")}</p>
+      <div className="flex flex-wrap gap-2">
+        {stalls.map((st) => {
+          const on = value === st.id;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => onChange(on ? "" : st.id)}
+              className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3.5 text-sm font-extrabold transition-colors"
+              style={on ? { background: st.color, borderColor: st.color, color: "#fff" } : { background: "#fff", borderColor: "var(--border)", color: "var(--ink)" }}
+            >
+              {on ? <Check className="h-4 w-4" /> : <span className="h-2.5 w-2.5 rounded-full" style={{ background: st.color }} />}
+              {st.name}
+            </button>
+          );
+        })}
+      </div>
+      {!value && <p className="mt-1 text-xs text-muted">{tr("Pick the stall that sells this item — its sales go to that stall.")}</p>}
+    </div>
+  );
+}
+
+function StallChip({ stall }: { stall: { name: string; color: string } }) {
+  return (
+    <span className="mr-1.5 inline-block rounded-full px-1.5 py-px align-middle text-[10.5px] font-extrabold text-white" style={{ background: stall.color }}>
+      {stall.name}
+    </span>
   );
 }

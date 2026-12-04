@@ -1,28 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, Plus, Trash2, Percent, Tag, Printer, Save } from "lucide-react";
+import { Minus, Plus, Trash2, Percent, Tag, Save } from "lucide-react";
+import { PayButton } from "./PayButton";
 import { useCartStore } from "@/stores/cartStore";
 import { cartTotals } from "@/lib/billing/clientTotals";
 import { formatINR, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/LanguageProvider";
+import { useTr } from "@/lib/i18n/useTr";
 
 export function CartPanel({
-  onQuickPrint,
+  onPay,
   onSaveOnly,
   onCheckout,
   onHold,
   onUdhaari,
   printing,
 }: {
-  onQuickPrint: () => void;
+  onPay: (method: "CASH" | "UPI") => void;
   onSaveOnly?: () => void;
   onCheckout: () => void;
   onHold: () => void;
   onUdhaari?: () => void;
   printing?: boolean;
 }) {
+  const tr = useTr();
   const lines = useCartStore((s) => s.lines);
   const incrementLine = useCartStore((s) => s.incrementLine);
   const decrementLine = useCartStore((s) => s.decrementLine);
@@ -100,7 +103,7 @@ export function CartPanel({
                       <button
                         onClick={() => decrementLine(line.product.id)}
                         className="touch-target flex w-11 items-center justify-center rounded-xl text-brand-dark hover:bg-brand-soft active:scale-95 transition-transform"
-                        aria-label="Decrease quantity"
+                        aria-label={tr("Decrease quantity")}
                       >
                         <Minus className="h-4 w-4" />
                       </button>
@@ -108,7 +111,7 @@ export function CartPanel({
                       <button
                         onClick={() => incrementLine(line.product.id)}
                         className="touch-target flex w-11 items-center justify-center rounded-xl text-brand-dark hover:bg-brand-soft active:scale-95 transition-transform"
-                        aria-label="Increase quantity"
+                        aria-label={tr("Increase quantity")}
                       >
                         <Plus className="h-4 w-4" />
                       </button>
@@ -120,14 +123,14 @@ export function CartPanel({
                           setDiscountingLineId(discountingLineId === line.product.id ? null : line.product.id)
                         }
                         className="touch-target rounded-full p-2 text-muted hover:bg-paper hover:text-ink"
-                        aria-label="Item discount"
+                        aria-label={tr("Item discount")}
                       >
                         <Tag className="h-3.5 w-3.5" />
                       </button>
                       <button
                         onClick={() => removeLine(line.product.id)}
                         className="touch-target rounded-full p-2 text-muted hover:bg-danger-soft hover:text-danger"
-                        aria-label="Remove item"
+                        aria-label={tr("Remove item")}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -164,36 +167,33 @@ export function CartPanel({
                 Discount −{formatINR(totals.discountTotal)} applied
               </p>
             )}
-            <p className="mt-0.5 text-xs opacity-70">Includes GST · Cash by default, tap Split for other methods</p>
+            <p className="mt-0.5 text-xs opacity-70">{tr("Includes GST · tap how the customer paid")}</p>
           </div>
 
+          {/* One tap = bill saved + printed */}
           <div className="flex gap-2">
-            {onSaveOnly && (
-              <Button variant="secondary" size="lg" className="px-5" onClick={onSaveOnly} disabled={printing}>
-                <Save className="h-5 w-5" /> Save
-              </Button>
-            )}
-            <Button variant="primary" size="lg" className="flex-1" onClick={onQuickPrint} loading={printing}>
-              <span className="inline-flex items-center gap-2">
-                <Printer className="h-5 w-5" />
-                {printing ? t("pos.printing") : t("pos.printBill")}
-              </span>
-            </Button>
+            <PayButton method="CASH" size="lg" busy={printing} onPay={onPay} />
+            <PayButton method="UPI" size="lg" busy={printing} onPay={onPay} />
           </div>
 
           <div className="grid grid-cols-3 gap-2">
             <Button variant="secondary" size="sm" onClick={onHold}>
               {t("pos.holdBill")}
             </Button>
-            {onUdhaari && (
+            {onUdhaari ? (
               <Button variant="secondary" size="sm" className="border-accent-dark/40 bg-accent-soft text-brand-dark hover:bg-accent-soft" onClick={onUdhaari} disabled={printing}>
                 Udhaari
               </Button>
-            )}
-            <Button variant="secondary" size="sm" className={onUdhaari ? "" : "col-span-2"} onClick={onCheckout}>
-              {t("pos.splitCredit")}
+            ) : onSaveOnly ? (
+              <Button variant="secondary" size="sm" onClick={onSaveOnly} disabled={printing}>
+                <Save className="h-4 w-4" /> {tr("Save")}
+              </Button>
+            ) : null}
+            <Button variant="secondary" size="sm" className={onUdhaari || onSaveOnly ? "" : "col-span-2"} onClick={onCheckout}>
+              {tr("More")}
             </Button>
           </div>
+          <p className="text-center text-[11px] text-muted">{tr("More = card, udhaari, split payment, customer")}</p>
         </div>
       )}
     </div>
@@ -207,6 +207,7 @@ function LineDiscountEditor({
   value?: { type: "PERCENT" | "FIXED"; value: number };
   onChange: (d?: { type: "PERCENT" | "FIXED"; value: number }) => void;
 }) {
+  const tr = useTr();
   const [type, setType] = useState<"PERCENT" | "FIXED">(value?.type ?? "PERCENT");
   const [amount, setAmount] = useState(value?.value?.toString() ?? "");
 
@@ -217,7 +218,7 @@ function LineDiscountEditor({
         className="touch-target flex items-center gap-1 rounded-xl border border-border bg-surface px-2 text-xs font-semibold"
       >
         {type === "PERCENT" ? <Percent className="h-3 w-3" /> : "₹"}
-        {type === "PERCENT" ? "%" : "Fixed"}
+        {type === "PERCENT" ? "%" : tr("Fixed")}
       </button>
       <input
         type="number"
@@ -247,6 +248,7 @@ function BillDiscountRow({
   value?: { type: "PERCENT" | "FIXED"; value: number };
   onChange: (d?: { type: "PERCENT" | "FIXED"; value: number }) => void;
 }) {
+  const tr = useTr();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"PERCENT" | "FIXED">(value?.type ?? "PERCENT");
   const [amount, setAmount] = useState(value?.value?.toString() ?? "");
@@ -257,7 +259,7 @@ function BillDiscountRow({
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center justify-between text-xs font-semibold text-ink-soft"
       >
-        <span>Bill discount</span>
+        <span>{tr("Bill discount")}</span>
         <span className="text-brand">{value ? `${value.type === "PERCENT" ? value.value + "%" : formatINR(value.value)} applied` : "Add"}</span>
       </button>
       {open && (
@@ -266,7 +268,7 @@ function BillDiscountRow({
             onClick={() => setType(type === "PERCENT" ? "FIXED" : "PERCENT")}
             className="touch-target rounded-xl border border-border bg-surface px-2 text-xs font-semibold"
           >
-            {type === "PERCENT" ? "%" : "₹ Fixed"}
+            {type === "PERCENT" ? "%" : `₹ ${tr("Fixed")}`}
           </button>
           <input
             type="number"

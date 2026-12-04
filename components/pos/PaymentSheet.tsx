@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { X, Banknote, Smartphone, CreditCard, HandCoins, User } from "lucide-react";
-import { useCartStore } from "@/stores/cartStore";
+import { useCartStore, cartItemsPayload } from "@/stores/cartStore";
 import { cartTotals } from "@/lib/billing/clientTotals";
 import type { BillTotals } from "@/lib/billing/calculateTotals";
 
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { submitBill } from "@/lib/billing/submitBill";
 import { CustomerPickerSheet } from "./CustomerPickerSheet";
 import type { CheckoutInput } from "@/validations/billing";
+import { useTr } from "@/lib/i18n/useTr";
 
 type Method = "CASH" | "UPI" | "CARD" | "CREDIT";
 
@@ -39,6 +40,7 @@ export function PaymentSheet({
   onClose: () => void;
   onSuccess: (result: CheckoutSuccess) => void;
 }) {
+  const tr = useTr();
   const lines = useCartStore((s) => s.lines);
   const orderType = useCartStore((s) => s.orderType);
   const billDiscount = useCartStore((s) => s.billDiscount);
@@ -90,7 +92,7 @@ export function PaymentSheet({
   async function handleSubmit() {
     if (submitLock.current) return; // 2nd/3rd tap on slow internet → ignored (only ONE bill)
     if (Math.abs(remaining) > 0.01) {
-      setError(`₹${Math.abs(remaining).toFixed(2)} ${remaining > 0 ? "remaining" : "over"} — amounts must match the total.`);
+      setError(tr(remaining > 0 ? "{amount} remaining — amounts must match the total." : "{amount} over — amounts must match the total.", { amount: `₹${Math.abs(remaining).toFixed(2)}` }));
       return;
     }
     if (needsCustomer) {
@@ -103,11 +105,7 @@ export function PaymentSheet({
 
     const payload: Omit<CheckoutInput, "clientId"> = {
       orderType,
-      items: lines.map((l) => ({
-        productId: l.product.id,
-        quantity: l.quantity,
-        discount: l.discount,
-      })),
+      items: cartItemsPayload(lines),
       billDiscount,
       customerId,
       payments: splits.map((s) => ({ method: s.method, amount: parseFloat(s.amount) || 0 })),
@@ -141,8 +139,8 @@ export function PaymentSheet({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[92dvh] flex flex-col toast-enter">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="text-lg font-bold text-ink">Payment</h2>
-          <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper">
+          <h2 className="text-lg font-bold text-ink">{tr("Payment")}</h2>
+          <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper" aria-label={tr("Close")}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -192,7 +190,7 @@ export function PaymentSheet({
                   )}
                 >
                   <Icon className="h-5 w-5" />
-                  {label}
+                  {tr(label)}
                 </button>
               );
             })}
@@ -201,12 +199,12 @@ export function PaymentSheet({
           {splits.length > 0 && (
             <div className="space-y-2">
               <p className="text-sm font-bold text-ink-soft">
-                {splits.length > 1 ? "Split payment amounts" : "Amount"}
+                {splits.length > 1 ? tr("Split payment amounts") : tr("Amount")}
               </p>
               {splits.map((row, i) => (
                 <div key={row.method} className="flex items-center justify-between gap-3">
                   <span className="w-32 text-sm font-semibold text-ink">
-                    {METHODS.find((m) => m.id === row.method)?.label}
+                    {tr(METHODS.find((m) => m.id === row.method)?.label ?? "")}
                   </span>
                   <input
                     type="number"
@@ -223,7 +221,7 @@ export function PaymentSheet({
                   Math.abs(remaining) < 0.01 ? "text-success" : "text-danger"
                 )}
               >
-                <span>{Math.abs(remaining) < 0.01 ? "Fully paid" : remaining > 0 ? "Remaining" : "Over by"}</span>
+                <span>{Math.abs(remaining) < 0.01 ? tr("Fully paid") : remaining > 0 ? tr("Remaining") : tr("Over by")}</span>
                 <span className="tabular">{formatINR(Math.abs(remaining))}</span>
               </div>
             </div>
@@ -242,7 +240,7 @@ export function PaymentSheet({
 
         <div className="border-t border-border p-4">
           <Button className="w-full" size="lg" disabled={submitting} onClick={handleSubmit}>
-            {submitting ? "Processing…" : `Confirm ${formatINR(estimatedTotal)}`}
+            {submitting ? tr("Processing…") : tr("Confirm {amount}", { amount: formatINR(estimatedTotal) })}
           </Button>
         </div>
       </div>

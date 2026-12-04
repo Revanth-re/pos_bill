@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { FeatureGrid, CtaBand } from "@/components/marketing/Sections";
 import { PageHero } from "@/components/marketing/PageHero";
-import { FreeBill } from "@/components/marketing/FreeBill";
+import { Pricing } from "@/components/marketing/Sections";
 import { JsonLd, breadcrumbLd } from "@/components/marketing/JsonLd";
 
 export const metadata: Metadata = {
-  title: "All Features Free – Token Printing, Udhaari, GST Bills & Reports | Billo",
-  description: "Every Billo feature is free:  3-second billing, token printing on Bluetooth thermal printers, udhaari khata, tiffin plans, bill reprint/refund, staff roles, cashier shifts, GST bills and owner dashboard.",
+  title: "Billo Features – Token Printing, Udhaari, GST Bills & Reports",
+  description: "Billo features: billing, token printing on Bluetooth thermal printers, udhaari khata, tiffin plans, bill reprint/refund, staff roles, cashier shifts, GST bills and owner dashboard.",
   alternates: { canonical: "/features" },
   openGraph: { url: "/features", images: ["/og-billo.png"] },
 };
@@ -24,7 +24,7 @@ export default function FeaturesPage() {
   return (
     <>
       <JsonLd data={breadcrumbLd([{ name: "Home", path: "/" }, { name: "Features", path: "/features" }])} />
-      <PageHero crumbs={[{ name: "Features", href: "/features" }]} eyebrow="Every feature · 100% free" title="Everything you need at the counter — all free" text="No premium plan, no locked features, no setup cost. Billo keeps the traditional Indian counter workflow and makes every part of it faster." />
+      <PageHero crumbs={[{ name: "Features", href: "/features" }]} eyebrow="Start free" title="Everything you need at the counter" text="Billing and printing are free forever, with paid plans for staff, GST and reports. Setup is free. Billo keeps the traditional Indian counter workflow and makes every part of it faster." />
       <section className="container-x py-14"><FeatureGrid /></section>
       <section className="bg-white py-16">
         <div className="container-x grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -38,7 +38,7 @@ export default function FeaturesPage() {
           ))}
         </div>
       </section>
-      <section className="container-x py-16"><FreeBill /></section>
+      <section className="container-x py-16"><Pricing /></section>
       <CtaBand />
     </>
   );

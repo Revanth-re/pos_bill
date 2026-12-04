@@ -1,0 +1,5 @@
+-- Pricing card lines that match the features now in the app (admin can still edit them).
+UPDATE "subscription_plans" SET "highlights" = ARRAY['Billing + thermal printing','Up to 50 products','Sales report','Customers & udhaari','1 owner login'], "updatedAt" = CURRENT_TIMESTAMP WHERE "slug" = 'free';
+UPDATE "subscription_plans" SET "highlights" = ARRAY['Everything in Free','Up to 500 products','GST billing','PDF bill download','Full data backup download'], "updatedAt" = CURRENT_TIMESTAMP WHERE "slug" = 'starter';
+UPDATE "subscription_plans" SET "highlights" = ARRAY['Everything in Starter','Unlimited products','3 staff logins','Staff performance','Expenses & profit','Excel report downloads','Advanced analytics'], "updatedAt" = CURRENT_TIMESTAMP WHERE "slug" = 'pro';
+UPDATE "subscription_plans" SET "highlights" = ARRAY['Everything in Pro','10 staff logins','Up to 3 branches','Sales of all branches in one place','Priority WhatsApp support'], "updatedAt" = CURRENT_TIMESTAMP WHERE "slug" = 'business';

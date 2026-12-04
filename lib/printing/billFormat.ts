@@ -44,9 +44,11 @@ export interface BillFormat {
    * Settings has a "width test" print to find the right number.
    */
   charsPerLine: number;
+  /** After payment: "always" print the bill, "ask" (show the Print button, don't auto-print) or "never" (just save — tea/juice shops). */
+  printMode: "always" | "ask" | "never";
 }
 
-type Preset = Omit<BillFormat, "template" | "paper" | "headerNote" | "footerNote" | "logo" | "showLogo" | "billLanguage" | "charsPerLine"> & { showLogo?: boolean };
+type Preset = Omit<BillFormat, "template" | "paper" | "headerNote" | "footerNote" | "logo" | "showLogo" | "billLanguage" | "charsPerLine" | "printMode"> & { showLogo?: boolean };
 
 export const TEMPLATES: { id: TemplateId; name: string; description: string; preset: Preset }[] = [
   {
@@ -88,7 +90,7 @@ export const TEMPLATES: { id: TemplateId; name: string; description: string; pre
 ];
 
 export const DEFAULT_FORMAT: BillFormat = {
-  template: "classic",
+  template: "compact",
   paper: "58",
   headerNote: "",
   footerNote: "Thank you, visit again!",
@@ -96,12 +98,13 @@ export const DEFAULT_FORMAT: BillFormat = {
   logo: null,
   billLanguage: "en",
   charsPerLine: 0,
-  ...TEMPLATES[0].preset,
+  printMode: "always",
+  ...TEMPLATES[3].preset,
 };
 
 export function applyTemplate(current: BillFormat, id: TemplateId): BillFormat {
   // Logo choice is kept across templates (logo works on every format); "Logo Bill" turns it on.
-  const t = TEMPLATES.find((x) => x.id === id) ?? TEMPLATES[0];
+  const t = TEMPLATES.find((x) => x.id === id) ?? TEMPLATES[3];
   const { showLogo, ...rest } = t.preset;
   return { ...current, ...rest, showLogo: showLogo ?? current.showLogo, template: id };
 }
@@ -114,12 +117,13 @@ export function normalizeFormat(raw: unknown): BillFormat {
     if (k === "logo") continue;
     if (r[k] !== undefined && typeof r[k] === typeof DEFAULT_FORMAT[k]) (out as Record<string, unknown>)[k] = r[k];
   }
-  if (!TEMPLATES.some((t) => t.id === out.template)) out.template = "classic";
+  if (!TEMPLATES.some((t) => t.id === out.template)) out.template = "compact";
   out.logo = normalizeLogo(r.logo);
   if (!/^(en|hi|te|ta|kn|ml|mr|bn|gu|pa)$/.test(out.billLanguage)) out.billLanguage = "en";
   // Allowed: 0 (standard) or 24–32 for 58mm, 36–48 for 80mm.
   const c = Math.round(out.charsPerLine);
   out.charsPerLine = !c ? 0 : out.paper === "58" ? (c >= 24 && c <= 32 ? c : 0) : c >= 36 && c <= 48 ? c : 0;
+  if (!["always", "ask", "never"].includes(out.printMode)) out.printMode = "always";
   out.headerNote = out.headerNote.slice(0, 120);
   out.footerNote = out.footerNote.slice(0, 120);
   return out;

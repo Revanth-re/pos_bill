@@ -28,6 +28,9 @@ export interface ManagedProduct {
   alias?: string | null;
   /** Comes from the main shop's menu (edit it there). */
   shared?: boolean;
+  sizeGroup?: string | null;
+  sizeLabel?: string | null;
+  stallId?: string | null;
 }
 
 export interface CustomerCacheRow {
@@ -74,6 +77,9 @@ function mapApiProductToCart(p: Record<string, unknown>): CartProduct {
     imageUrl: (p.imageUrl as string | null) ?? null,
     categoryId: (p.categoryId as string | null) ?? null,
     alias: (p.alias as string | null) ?? null,
+    sizeGroup: (p.sizeGroup as string | null) ?? null,
+    sizeLabel: (p.sizeLabel as string | null) ?? null,
+    stallId: (p.stallId as string | null) ?? null,
   };
 }
 
@@ -96,6 +102,9 @@ function mapApiProductToManaged(p: Record<string, unknown>): ManagedProduct {
     imageUrl: (p.imageUrl as string | null) ?? null,
     trackInventory: p.trackInventory !== undefined ? Boolean(p.trackInventory) : undefined,
     alias: (p.alias as string | null) ?? null,
+    sizeGroup: (p.sizeGroup as string | null) ?? null,
+    sizeLabel: (p.sizeLabel as string | null) ?? null,
+    stallId: (p.stallId as string | null) ?? null,
     shared: Boolean(p.shared),
   };
 }

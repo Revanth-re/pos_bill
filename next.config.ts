@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   experimental: {
     staleTimes: { dynamic: 180, static: 600 },
   },
+  // PDF bills read these font files at runtime — make sure Vercel ships them with the function.
+  outputFileTracingIncludes: {
+    "/api/bills/[id]/pdf": ["./lib/pdf/fonts/**"],
+    "/api/export/report-pdf": ["./lib/pdf/fonts/**"],
+  },
   images: {
     remotePatterns: [
       {

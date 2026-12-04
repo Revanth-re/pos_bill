@@ -4,6 +4,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { assertPermission, PermissionError } from "@/lib/permissions";
+import { getStalls } from "@/lib/stalls/server";
+import { totalsByStall, type SplittableInvoice } from "@/lib/stalls/split";
 
 /** Start of today in India time (for createdAt queries). */
 function todayDateOnly(): Date {
@@ -21,7 +23,7 @@ async function computeTodaySummary(businessId: string) {
   const [invoices, expenses, lastClosing, refundLogs] = await Promise.all([
     prisma.invoice.findMany({
       where: { businessId, createdAt: { gte: start }, status: { notIn: ["CANCELLED", "REFUNDED"] } },
-      include: { payments: true },
+      include: { payments: true, items: { select: { lineTotal: true, stallId: true } } },
     }),
     prisma.expense.aggregate({
       where: { businessId, date: { gte: start } },
@@ -58,7 +60,24 @@ async function computeTodaySummary(businessId: string) {
   const openingCash = lastClosing ? Number(lastClosing.actualCash) : 0;
   const expectedCash = openingCash + cashSales - expensesTotal - cashRefunds;
 
-  return { totalSales, cashSales, upiSales, cardSales, creditSales, expensesTotal, discountsTotal, refundsTotal, cashRefunds, openingCash, expectedCash };
+  return { byStall: await stallSplitToday(businessId, invoices), totalSales, cashSales, upiSales, cardSales, creditSales, expensesTotal, discountsTotal, refundsTotal, cashRefunds, openingCash, expectedCash };
+}
+
+/** Stalls feature: today's sales, cash / UPI and expenses per stall (empty when stalls are off). */
+async function stallSplitToday(businessId: string, invoices?: SplittableInvoice[]) {
+  const cfg = await getStalls(businessId);
+  if (!cfg.enabled) return [];
+  const start = todayDateOnly();
+  const [inv, exp] = await Promise.all([
+    invoices
+      ? Promise.resolve(invoices)
+      : prisma.invoice.findMany({
+          where: { businessId, createdAt: { gte: start }, status: { notIn: ["CANCELLED", "REFUNDED"] } },
+          select: { grandTotal: true, payments: { select: { method: true, amount: true } }, items: { select: { lineTotal: true, stallId: true } } },
+        }),
+    prisma.expense.findMany({ where: { businessId, date: { gte: start } }, select: { amount: true, stallId: true } }),
+  ]);
+  return totalsByStall(inv, cfg.all, exp);
 }
 
 export async function GET() {
@@ -69,7 +88,7 @@ export async function GET() {
     });
 
     if (existing) {
-      return NextResponse.json({ closed: true, closing: existing });
+      return NextResponse.json({ closed: true, closing: existing, byStall: await stallSplitToday(session.businessId) });
     }
 
     const summary = await computeTodaySummary(session.businessId);

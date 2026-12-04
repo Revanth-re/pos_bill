@@ -53,7 +53,7 @@ export function ProductSearch({
           }
         }}
         placeholder={t("pos.search")}
-        className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted"
+        className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted"
       />
       <button
         type="button"

@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { isBilloAdmin } from "@/lib/admin";
-import { AdminNav, AdminKpi, fmtIST } from "@/components/admin/AdminNav";
+import { Search, Users as UsersIcon, Crown, UserCog, ChefHat } from "lucide-react";
+import { fmtIST } from "@/components/admin/AdminNav";
+import { Page, PageHeader, Card, Kpi, Badge, Pills, Avatar, ago } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -37,68 +39,67 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
   const total = await prisma.user.count();
   const c = (r: string) => counts.find((x) => x.role === r)?._count._all ?? 0;
 
+  const now = nowMs();
+  const roleLink = (r: string) => `/admin/users?${new URLSearchParams({ ...(term ? { q: term } : {}), ...(r ? { role: r } : {}) })}`;
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 p-4 lg:p-6">
-      <AdminNav active="users" />
-      <h1 className="text-2xl font-extrabold text-ink sm:text-[28px]">Users</h1>
-
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <AdminKpi label="All logins" value={String(total)} />
-        <AdminKpi label="Owners" value={String(c("OWNER"))} />
-        <AdminKpi label="Managers" value={String(c("MANAGER"))} />
-        <AdminKpi label="Cashiers" value={String(c("CASHIER"))} />
-        <AdminKpi label="Kitchen" value={String(c("KITCHEN"))} />
-      </section>
-
-      <form className="flex flex-wrap gap-2" action="/admin/users">
-        <input name="q" defaultValue={term} placeholder="Search name, email or mobile" aria-label="Search users" className="min-h-11 flex-1 rounded-xl border border-border bg-surface px-3 text-base outline-none focus:border-brand" />
-        <select name="role" defaultValue={roleFilter ?? ""} aria-label="Role" className="min-h-11 rounded-xl border border-border bg-surface px-3 text-base">
-          <option value="">All roles</option>
-          {roles.map((r) => <option key={r} value={r}>{r[0] + r.slice(1).toLowerCase()}</option>)}
-        </select>
-        <button type="submit" className="btn btn-primary">Search</button>
-      </form>
-
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
-            <tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Mobile</th><th className="p-3">Shop · role</th><th className="p-3">Last seen</th><th className="p-3">Joined</th></tr>
-          </thead>
-          <tbody>
-            {users.length === 0 && <tr><td colSpan={6} className="p-4 text-center text-muted">No users found.</td></tr>}
-            {users.map((u) => (
-              <tr key={u.id} className="border-t border-border align-top">
-                <td className="p-3 font-semibold text-ink">{u.name}</td>
-                <td className="p-3">{u.email}</td>
-                <td className="p-3 whitespace-nowrap">{u.phone ?? <span className="text-danger">missing</span>}</td>
-                <td className="p-3">
-                  {u.staff.length === 0 ? (
-                    <span className="text-muted">No shop</span>
-                  ) : (
-                    u.staff.map((s) => (
-                      <p key={s.business.id}>
-                        <Link href={`/admin/shops/${s.business.id}`} className="font-semibold text-brand hover:underline">{s.business.name}</Link>
-                        <span className="text-xs text-muted"> · {s.role}{s.status !== "ACTIVE" ? ` (${s.status})` : ""}</span>
-                      </p>
-                    ))
-                  )}
-                </td>
-                <td className="p-3 whitespace-nowrap">{lastSeen(u.staff)}</td>
-                <td className="p-3 whitespace-nowrap">{fmtIST(u.createdAt, false)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {users.length === 500 && <p className="p-3 text-xs text-muted">Showing the newest 500 — search to narrow down.</p>}
+    <Page>
+      <PageHeader title="Users" subtitle={`Every login on Billo — ${total} people across owners, managers, cashiers and kitchen`} />
+      <div className="adm-kpis" style={{ marginBottom: 16 }}>
+        <Kpi icon={UsersIcon} label="All logins" value={total} />
+        <Kpi icon={Crown} label="Owners" value={c("OWNER")} href={roleLink("OWNER")} />
+        <Kpi icon={UserCog} label="Managers + cashiers" value={c("MANAGER") + c("CASHIER")} sub={`${c("MANAGER")} managers · ${c("CASHIER")} cashiers`} href={roleLink("CASHIER")} />
+        <Kpi icon={ChefHat} label="Kitchen" value={c("KITCHEN")} href={roleLink("KITCHEN")} />
       </div>
-    </div>
+
+      <Card flush>
+        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 12, borderBottom: "1px solid var(--a-line)" }}>
+          <form action="/admin/users" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {roleFilter && <input type="hidden" name="role" value={roleFilter} />}
+            <label className="adm-search">
+              <Search />
+              <input name="q" defaultValue={term} placeholder="Search name, email or mobile" aria-label="Search users" className="adm-input" />
+            </label>
+            <button type="submit" className="adm-btn primary">Search</button>
+          </form>
+          <Pills items={[{ href: roleLink(""), label: "All roles", on: !roleFilter }, ...roles.map((r) => ({ href: roleLink(r), label: r[0] + r.slice(1).toLowerCase(), count: c(r), on: roleFilter === r }))]} />
+        </div>
+        <div className="adm-tw">
+          <table className="adm-table" style={{ minWidth: 820 }}>
+            <thead><tr><th>Person</th><th>Mobile</th><th>Shop · role</th><th>Last seen</th><th>Joined</th></tr></thead>
+            <tbody>
+              {users.length === 0 && <tr><td colSpan={5} className="adm-empty">No users found.</td></tr>}
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>
+                    <span className="adm-shop"><Avatar name={u.name} /><span style={{ minWidth: 0 }}><b>{u.name}</b><small>{u.email}</small></span></span>
+                  </td>
+                  <td style={{ whiteSpace: "nowrap" }}>{u.phone ?? <Badge tone="red">missing</Badge>}</td>
+                  <td>
+                    {u.staff.length === 0 ? <span className="muted">No shop</span> : u.staff.map((s) => (
+                      <div key={s.business.id} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "2px 0" }}>
+                        <Link href={`/admin/shops/${s.business.id}`} className="adm-card-link">{s.business.name}</Link>
+                        <Badge tone={s.role === "OWNER" ? "violet" : s.role === "KITCHEN" ? "amber" : "teal"}>{s.role.toLowerCase()}</Badge>
+                        {s.status !== "ACTIVE" && <Badge tone="gray">{s.status.toLowerCase()}</Badge>}
+                      </div>
+                    ))}
+                  </td>
+                  <td style={{ whiteSpace: "nowrap" }}>{lastSeen(u.staff, now)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmtIST(u.createdAt, false)}<div className="muted">{ago(u.createdAt, now)}</div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {users.length === 500 && <p className="adm-foot" style={{ padding: "0 14px 14px" }}>Showing the newest 500 — search to narrow down.</p>}
+      </Card>
+    </Page>
   );
 }
 
 /** Most recent time any of this person's logins had Billo open; "Online" within 2 minutes. */
-function lastSeen(staff: { lastSeenAt: Date | null }[]) {
+function lastSeen(staff: { lastSeenAt: Date | null }[], now: number) {
   const t = Math.max(0, ...staff.map((s) => s.lastSeenAt?.getTime() ?? 0));
-  if (!t) return <span className="text-muted">Never</span>;
-  if (nowMs() - t < 2 * 60_000) return <span className="font-bold text-success">● Online</span>;
-  return fmtIST(new Date(t));
+  if (!t) return <span className="muted">Never</span>;
+  if (now - t < 2 * 60_000) return <span className="adm-live" style={{ fontWeight: 800, color: "var(--a-good)" }}><i /> Online</span>;
+  return <>{ago(new Date(t), now)}<div className="muted">{fmtIST(new Date(t))}</div></>;
 }

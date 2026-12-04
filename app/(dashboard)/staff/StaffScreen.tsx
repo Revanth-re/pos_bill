@@ -7,7 +7,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
-import { Plus, X } from "lucide-react";
+import { Plus, X, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
@@ -43,10 +43,14 @@ type StaffFormValues = z.infer<typeof staffSchema>;
 export function StaffScreen({
   initialStaff,
   currentStaffId,
+  kitchenEnabled = true,
 }: {
   initialStaff: StaffRow[];
   currentStaffId: string;
+  kitchenEnabled?: boolean;
 }) {
+  // Kitchen role only when the shop uses the kitchen screen (Settings → Kitchen screen).
+  const roleChoices: Role[] = kitchenEnabled ? ["OWNER", "MANAGER", "CASHIER", "KITCHEN"] : ["OWNER", "MANAGER", "CASHIER"];
   const [staff, setStaff] = useState(initialStaff);
   const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +155,7 @@ export function StaffScreen({
                 aria-label="Role"
                 className="field min-h-11 flex-1 py-2 text-sm"
               >
-                {(["OWNER", "MANAGER", "CASHIER", "KITCHEN"] as Role[]).map((r) => (
+                {(s.role === "KITCHEN" && !kitchenEnabled ? [...roleChoices, "KITCHEN" as Role] : roleChoices).map((r) => (
                   <option key={r} value={r}>
                     {ROLE_LABEL[r]}
                   </option>
@@ -188,11 +192,12 @@ export function StaffScreen({
           <p className="font-bold text-ink">Staff performance</p>
           <p className="text-sm text-muted">Sales, discounts, cancellations and cash accuracy per person</p>
         </div>
-        <span className="shrink-0 text-sm font-semibold text-brand">Open →</span>
+        <span className="flex shrink-0 items-center gap-0.5 text-sm font-semibold text-brand">Open <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></span>
       </Link>
 
       {formOpen && (
         <AddStaffSheet
+          roleChoices={roleChoices}
           onClose={() => setFormOpen(false)}
           onCreated={(row) => {
             setStaff((prev) => [...prev, row]);
@@ -205,9 +210,11 @@ export function StaffScreen({
 }
 
 function AddStaffSheet({
+  roleChoices,
   onClose,
   onCreated,
 }: {
+  roleChoices: Role[];
   onClose: () => void;
   onCreated: (row: StaffRow) => void;
 }) {
@@ -277,7 +284,7 @@ function AddStaffSheet({
               control={control}
               render={({ field }) => (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {(["OWNER", "MANAGER", "CASHIER", "KITCHEN"] as Role[]).map((r) => (
+                  {roleChoices.map((r) => (
                     <button
                       key={r}
                       type="button"

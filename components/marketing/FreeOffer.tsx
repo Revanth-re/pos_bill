@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, MessageCircle, Phone, Printer, Store, Wrench, Sparkles, PlayCircle, ReceiptText } from "lucide-react";
+import { Check, MessageCircle, Phone, Printer, Store, Wrench, Sparkles, PlayCircle, ReceiptText, ChevronRight } from "lucide-react";
 import { SITE, whatsapp } from "@/lib/marketing/site";
 import { FreeBill } from "./FreeBill";
 
@@ -169,7 +169,7 @@ export function FreeOffer() {
             </a>
             {phone && !phoneOk && <p className="mt-2 text-xs text-danger">Check the mobile number (10 digits).</p>}
             <a href={SITE.registerUrl} className="mt-2 block text-center text-sm font-bold text-brand hover:underline">
-              Or start yourself now — create free account →
+              Or start yourself now — create free account <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden />
             </a>
             <p className="mt-3 text-center text-xs text-muted">No card · No hidden charges · No contract</p>
           </div>

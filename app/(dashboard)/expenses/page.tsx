@@ -31,6 +31,7 @@ export default async function ExpensesPage() {
         paymentMethod: e.paymentMethod,
         categoryId: e.categoryId,
         categoryName: e.category.name,
+        stallId: e.stallId,
       }))}
     />
   );

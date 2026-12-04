@@ -217,3 +217,7 @@ table { width: 100%; }
   user-select: text;
   -webkit-touch-callout: default;
 }
+
+/* Receipt sheet: "next bill" countdown bar after printing */
+@keyframes billo-shrink { from { width: 100%; } to { width: 0%; } }
+.billo-shrink { width: 100%; animation: billo-shrink 1.6s linear forwards; }

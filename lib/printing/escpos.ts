@@ -197,7 +197,7 @@ export function buildReceiptRows(data: ReceiptData, format: BillFormat = DEFAULT
   ];
   rows.push({ kind: "cols", cells: itemCells(L.item, L.qty, L.rate, L.amount) });
   for (const l of data.lines) {
-    const name = l.localName || l.name; // "Name on bill" (shop's language) when the product has one
+    const name = (format.billLanguage !== "en" && l.localName) || l.name; // "Name on bill" when the bill language isn't English
     const parts = isAscii(name) ? wrap(name, nameW - 1) : [name]; // non-English names wrap inside their column when drawn
     rows.push({ kind: "cols", cells: itemCells(parts[0], String(l.qty), rateStr(l.unitPrice), money(l.total)) });
     for (const extra of parts.slice(1)) t(` ${extra}`); // name continues, indented
@@ -229,7 +229,7 @@ export function buildReceiptRows(data: ReceiptData, format: BillFormat = DEFAULT
     t(`${data.orderType === "DINE_IN" ? L.dineIn : L.takeaway} - ${shortDate(data.createdAt)}`, "center");
     rule("=");
     for (const l of data.lines) {
-      const name = l.localName || l.name;
+      const name = (format.billLanguage !== "en" && l.localName) || l.name;
       // Double height, normal width: big and easy to read, but uses the full line (no extra wrapping).
       for (const r of wrap(`${l.qty} x ${name}`, W)) rows.push({ kind: "text", text: r, align: "left", bold: true, tall: true });
     }

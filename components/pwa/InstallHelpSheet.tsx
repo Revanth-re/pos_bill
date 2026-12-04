@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Download, Share, PlusSquare, MoreVertical, CheckCircle2, Loader2, ExternalLink } from "lucide-react";
+import { X, Download, Share, PlusSquare, MoreVertical, CheckCircle2, Loader2, ExternalLink, ChevronRight } from "lucide-react";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 
 export const LOGIN_PATH = "/login";
@@ -150,7 +150,7 @@ export function InstallHelpSheet({ open, onClose, onInstalled }: { open: boolean
                   </>
                 )}
                 <a href={LOGIN_PATH} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#075E63] px-4 text-base font-bold text-[#075E63] hover:bg-[#D9F0EF]">
-                  Use Billo now without installing →
+                  Use Billo now without installing <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden />
                 </a>
               </div>
             )}
@@ -158,7 +158,7 @@ export function InstallHelpSheet({ open, onClose, onInstalled }: { open: boolean
         )}
 
         <a href={LOGIN_PATH} className="mt-4 block text-center text-sm font-semibold text-[#075E63] hover:underline">
-          Already installed? Continue to login →
+          Already installed? Continue to login <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden />
         </a>
       </div>
     </div>,
