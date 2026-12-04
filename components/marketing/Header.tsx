@@ -25,7 +25,7 @@ export function Header() {
       <Link href="/#free" className="block bg-accent text-brand-deep">
         <p className="container-x flex items-center justify-center gap-2 py-1.5 text-center text-[13px] font-bold sm:text-sm">
           <span aria-hidden>🎉</span>
-          <span>Free plan forever · Paid plans from ₹99/month · Free setup at your shop.</span>
+          <span>Free billing app for your shop · Free setup at your counter.</span>
           <span className="hidden underline underline-offset-2 sm:inline">Book free setup <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></span>
         </p>
       </Link>
