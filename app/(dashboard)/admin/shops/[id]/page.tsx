@@ -402,7 +402,7 @@ async function ActivityTab({ id }: { id: string }) {
       let detail = l.staff?.user?.name ?? "";
       if (l.action === "SUPPORT_NOTE") detail = `${String(m.kind ?? "NOTE")} · by ${String(m.by ?? "Billo team")} — ${String(m.text ?? "")}`;
       else if (l.action === "PRINT_ISSUE") detail = `${m.ok ? `Slow (${Math.round(Number(m.ms ?? 0) / 100) / 10}s)` : "Failed"}${m.error ? ` · ${String(m.error)}` : ""}${m.deviceName ? ` · ${String(m.deviceName)}` : ""}${detail ? ` · ${detail}` : ""}`;
-      else if (l.action === "APP_RATING") detail = `${"★".repeat(Number(m.stars ?? 0))}${detail ? ` · ${detail}` : ""}`;
+      else if (l.action === "APP_RATING") detail = `${Number(m.stars ?? 0)} / 5 stars${detail ? ` · ${detail}` : ""}`;
       else if (l.action === "APP_INSTALLED") detail = [m.platform, m.source === "playstore" ? "Play Store" : "Chrome"].filter(Boolean).join(" · ");
       return { id: l.id, at: l.createdAt, title: a.label, detail, color: a.color, note: l.action === "SUPPORT_NOTE" };
     }),

@@ -30,7 +30,7 @@ export function PricingCards({ plans, currentSlug }: { plans: PublicPlan[]; curr
           const href = p.isFallback ? "/register" : `/subscription?plan=${p.slug}`;
           return (
             <div key={p.slug} className={`relative flex flex-col rounded-3xl border bg-white p-6 shadow-sm ${p.isPopular ? "border-2 border-brand shadow-lg" : "border-border"}`}>
-              {p.isPopular && <span className="absolute -top-3 right-5 rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-brand-deep">★ Recommended</span>}
+              {p.isPopular && <span className="absolute -top-3 right-5 rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-brand-deep">Recommended</span>}
               <div className="flex items-center justify-between">
                 <h3 className="text-xl font-extrabold text-ink">{p.name}</h3>
                 {isCur && <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-bold text-brand-dark">Your plan</span>}

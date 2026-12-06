@@ -1,5 +1,6 @@
 "use client";
 
+import { Scissors } from "lucide-react";
 import { buildReceiptRows, isAscii, lineChars } from "@/lib/printing/escpos";
 import type { BillFormat } from "@/lib/printing/billFormat";
 import type { ReceiptData } from "@/lib/printing/types";
@@ -30,7 +31,7 @@ export function ReceiptPreview({ data, format, className }: { data: ReceiptData;
             if (r.kind === "cut")
               return (
                 <div key={i} className="my-3 flex items-center gap-2 text-[10px] uppercase tracking-widest text-[#999]" style={{ fontFamily: "inherit" }}>
-                  <span className="h-px flex-1 border-t border-dashed border-[#bbb]" />✂ cut<span className="h-px flex-1 border-t border-dashed border-[#bbb]" />
+                  <span className="h-px flex-1 border-t border-dashed border-[#bbb]" /><Scissors className="h-3 w-3" aria-hidden /> cut<span className="h-px flex-1 border-t border-dashed border-[#bbb]" />
                 </div>
               );
             if (r.kind === "image")

@@ -146,19 +146,102 @@ export function SizePicker({ group, members, soldOut, onClose }: { group: string
   );
 }
 
-/** ₹ Other: type an amount for something not on the menu (extra chutney, parcel cover…). */
-export function OtherAmountSheet({ onAdd, onClose, busy }: { onAdd: (amount: number) => void; onClose: () => void; busy?: boolean }) {
+/** Quick names offered in the + sheet (the shop's own recent names come first). */
+const QUICK_NAMES = ["Extra chutney", "Extra rice", "Parcel charge", "Extra egg", "Water bottle"];
+const RECENT_KEY = "billo-other-names";
+
+/** Names this phone used for "Other", most used first. */
+function recentNames(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") as Record<string, number>;
+    return Object.entries(raw)
+      .sort((a, b) => b[1] - a[1])
+      .map(([n]) => n)
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+function rememberName(name: string) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") as Record<string, number>;
+    raw[name] = (raw[name] ?? 0) + 1;
+    const top = Object.entries(raw).sort((a, b) => b[1] - a[1]).slice(0, 20);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(Object.fromEntries(top)));
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface OtherItem {
+  amount: number;
+  name?: string;
+  stallId?: string | null;
+}
+
+/** + button: something not on the menu — what it is (optional), amount, and (with stalls) which stall. */
+export function OtherAmountSheet({
+  onAdd,
+  onClose,
+  busy,
+  stalls = [],
+  defaultStall = null,
+}: {
+  onAdd: (item: OtherItem) => void;
+  onClose: () => void;
+  busy?: boolean;
+  stalls?: { id: string; name: string; color: string }[];
+  defaultStall?: string | null;
+}) {
   const tr = useTr();
   const [amt, setAmt] = useState("");
+  const [name, setName] = useState("");
+  const [stall, setStall] = useState<string | null>(defaultStall ?? stalls[0]?.id ?? null);
+  const [chips] = useState(() => {
+    const mine = recentNames();
+    return [...mine, ...QUICK_NAMES.filter((q) => !mine.some((m) => m.toLowerCase() === q.toLowerCase()))].slice(0, 8);
+  });
   const n = Number(amt);
+  const label = name.trim();
+  function add(value: number) {
+    if (!(value > 0)) return;
+    if (label) rememberName(label);
+    onAdd({ amount: value, name: label || undefined, stallId: stalls.length ? stall : null });
+  }
   return (
-    <Sheet title={tr("Add amount (Other)")} onClose={onClose}>
+    <Sheet title={tr("Add item (not on menu)")} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (n > 0) onAdd(n);
+          add(n);
         }}
       >
+        <p className="field-label">{tr("What is it? (optional)")}</p>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value.slice(0, 40))}
+          className="field"
+          placeholder={tr("e.g. Extra chutney")}
+          aria-label={tr("What is it? (optional)")}
+          enterKeyHint="next"
+        />
+        <div className="no-scrollbar -mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {chips.map((c) => {
+            const on = label.toLowerCase() === c.toLowerCase();
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setName(on ? "" : c)}
+                className={cn("shrink-0 rounded-full border px-3 py-1.5 text-sm font-bold", on ? "border-brand bg-brand text-white" : "border-border bg-paper text-ink-soft")}
+              >
+                {tr(c)}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="field-label mt-3">{tr("Amount")}</p>
         <div className="flex items-center gap-2 rounded-2xl border-2 border-brand bg-brand-soft/40 px-4">
           <span className="text-3xl font-extrabold text-brand">₹</span>
           <input
@@ -174,15 +257,39 @@ export function OtherAmountSheet({ onAdd, onClose, busy }: { onAdd: (amount: num
         </div>
         <div className="mt-2 grid grid-cols-4 gap-2">
           {[5, 10, 20, 50].map((v) => (
-            <button key={v} type="button" onClick={() => onAdd(v)} className="min-h-11 rounded-xl border border-border bg-paper text-base font-extrabold tabular text-ink active:scale-95">
+            <button key={v} type="button" onClick={() => add(v)} className="min-h-11 rounded-xl border border-border bg-paper text-base font-extrabold tabular text-ink active:scale-95">
               ₹{v}
             </button>
           ))}
         </div>
-        <button type="submit" disabled={!(n > 0) || busy} className="mt-3 min-h-12 w-full rounded-xl bg-brand font-extrabold text-white disabled:opacity-50">
-          {busy ? tr("Adding…") : n > 0 ? tr("Add {amount} to bill", { amount: formatINR(n) }) : tr("Type an amount")}
+
+        {stalls.length > 0 && (
+          <>
+            <p className="field-label mt-3">{tr("Stall")}</p>
+            <div className="flex flex-wrap gap-2">
+              {stalls.map((st) => {
+                const on = st.id === stall;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStall(st.id)}
+                    className="flex min-h-10 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-extrabold"
+                    style={on ? { background: st.color, borderColor: st.color, color: "#fff" } : { borderColor: "var(--color-border)", color: "var(--color-ink)" }}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : st.color }} />
+                    {st.name}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        <button type="submit" disabled={!(n > 0) || busy} className="mt-4 min-h-12 w-full rounded-xl bg-brand font-extrabold text-white disabled:opacity-50">
+          {busy ? tr("Adding…") : n > 0 ? tr("Add {name} · {amount}", { name: label || tr("Other"), amount: formatINR(n) }) : tr("Type an amount")}
         </button>
-        <p className="mt-2 text-center text-xs text-muted">{tr("Prints on the bill as “Other”.")}</p>
+        <p className="mt-2 text-center text-xs text-muted">{tr("Prints on the bill with this name, and shows in your item-wise reports.")}</p>
       </form>
     </Sheet>
   );

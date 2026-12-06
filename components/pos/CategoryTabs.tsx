@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface CategoryOption {
@@ -24,7 +25,7 @@ export function CategoryTabs({
   /** Show the owner's "Top" items tab first. */
   showTop?: boolean;
 }) {
-  // When "★ Top" appears after the first paint, the browser re-snaps to "All" and hides Top off-screen — scroll back to the start.
+  // When "Top" appears after the first paint, the browser re-snaps to "All" and hides Top off-screen — scroll back to the start.
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (showTop && row.current) row.current.scrollLeft = 0;
@@ -41,7 +42,10 @@ export function CategoryTabs({
               : "bg-surface text-ink-soft border-border hover:border-brand/40 hover:text-ink"
           )}
         >
-          ★ Top
+          <span className="flex items-center gap-1">
+            <Star className="h-3.5 w-3.5" aria-hidden />
+            Top
+          </span>
         </button>
       )}
       <button

@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { TrendingDown, TrendingUp, IndianRupee, CalendarDays } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/utils";
 
 interface Insight {
-  icon: string;
+  icon: "down" | "up" | "money" | "calendar";
   title: string;
   message: string;
   actionLabel: string;
@@ -47,7 +48,7 @@ export function DashboardText({
     <>
       <div>
         <h1 className="text-2xl font-extrabold text-ink">
-          {t("dashboard.greeting")}, {firstName} 👋
+          {t("dashboard.greeting")}, {firstName}
         </h1>
         <p className="text-sm text-muted">{t("dashboard.subtitle")}</p>
       </div>
@@ -121,7 +122,7 @@ export function DashboardText({
           <ul className="space-y-2">
             {insights.map((insight, i) => (
               <li key={i} className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm">
-                <span className="text-xl leading-none">{insight.icon}</span>
+                <InsightIcon name={insight.icon} />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-ink">{insight.title}</p>
                   <p className="text-xs text-muted">{insight.message}</p>
@@ -155,5 +156,15 @@ function Kpi({ label, value, accent, big }: { label: string; value: string; acce
         {value}
       </p>
     </div>
+  );
+}
+
+function InsightIcon({ name }: { name: "down" | "up" | "money" | "calendar" }) {
+  const Icon = { down: TrendingDown, up: TrendingUp, money: IndianRupee, calendar: CalendarDays }[name] ?? TrendingUp;
+  const tone = name === "down" ? "bg-danger-soft text-danger" : name === "up" ? "bg-success-soft text-success" : "bg-brand-soft text-brand";
+  return (
+    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone}`}>
+      <Icon className="h-5 w-5" aria-hidden />
+    </span>
   );
 }

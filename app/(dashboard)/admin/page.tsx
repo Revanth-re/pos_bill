@@ -119,7 +119,7 @@ export default async function AdminOverviewPage() {
         <Kpi icon={CalendarCheck} label="Weekly active shops" value={wau} delta={{ now: wau, before: prevWau }} sub={`${Math.round((wau / n) * 100)}% of all shops`} />
         <Kpi icon={Crown} label="MRR" value={inr(fleet.mrr)} sub={`${paid} paid · ${trial} on trial`} href="/admin/subscriptions" />
         <Kpi icon={Smartphone} label="App installed" value={installed} sub={`${Math.round((installed / n) * 100)}% of shops · ${shops.reduce((a, s) => a + s.play, 0)} via Play Store`} />
-        <Kpi icon={Star} label="App rating" value={fleet.ratings.count ? `${fleet.ratings.avg.toFixed(1)} ★` : "—"} sub={`${fleet.ratings.count} ratings`} />
+        <Kpi icon={Star} label="App rating" value={fleet.ratings.count ? `${fleet.ratings.avg.toFixed(1)} / 5` : "—"} sub={`${fleet.ratings.count} ratings`} />
       </div>
 
       <div className="adm-grid adm-g21" style={{ marginTop: 16 }}>

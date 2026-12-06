@@ -76,16 +76,36 @@ export async function POST(req: Request) {
     if (input.customerId && !customer) {
       return NextResponse.json({ error: "Customer not found" }, { status: 422 });
     }
-    // "Other" item (₹ Other): its price is typed at the counter — one line, price required.
-    const productsById = new Map(products.map((p) => [p.id, p]));
-    for (const item of input.items) {
+    // "Other" items (+ button): price typed at the counter, optional name ("Extra chutney") and stall.
+    // A bill can have several of them, so each becomes its own line under a per-line key (productId~index).
+    const productsById = new Map<string, (typeof products)[number]>(products.map((p) => [p.id, p]));
+    const wantsStall = input.items.some((i) => i.stallId);
+    const activeStalls = wantsStall
+      ? new Set((await prisma.stall.findMany({ where: { businessId: session.businessId, isActive: true }, select: { id: true } })).map((s) => s.id))
+      : new Set<string>();
+    const items: typeof input.items = [];
+    for (const [idx, item] of input.items.entries()) {
       const p = productsById.get(item.productId)!;
-      if (!p.openPrice) continue;
-      if (!item.price || input.items.filter((i) => i.productId === p.id).length > 1) {
-        return NextResponse.json({ error: "Enter the amount for Other." }, { status: 422 });
+      if (!p.openPrice) {
+        items.push(item);
+        continue;
       }
-      productsById.set(p.id, { ...p, sellingPrice: new Prisma.Decimal(item.price) });
+      if (!item.price) return NextResponse.json({ error: "Enter the amount for Other." }, { status: 422 });
+      const key = `${p.id}~${idx}`;
+      const name = item.name?.trim();
+      const ownStall = item.stallId && activeStalls.has(item.stallId) ? item.stallId : null;
+      productsById.set(key, {
+        ...p,
+        id: key,
+        name: name || p.name,
+        sellingPrice: new Prisma.Decimal(item.price),
+        ...(ownStall ? { stallId: ownStall, stall: { businessId: session.businessId } } : {}),
+      });
+      items.push({ ...item, productId: key });
     }
+    /** Real product id of a line (strips the per-line key of "Other" items). */
+    const realId = (id: string) => id.split("~")[0];
+    const bill = { ...input, items };
 
     const result = await prisma.$transaction(async (tx) => {
 
@@ -99,7 +119,7 @@ export async function POST(req: Request) {
       });
 
       // 2–5. Recalculate prices, discounts, GST, final total — server-authoritative.
-      const totals = calculateBillTotals(input, productsById, business);
+      const totals = calculateBillTotals(bill, productsById, business);
 
       // Validate payments sum to the computed grand total (handles split payments).
       const paymentCheck = validatePaymentSum(input.payments, totals.grandTotal);
@@ -122,8 +142,8 @@ export async function POST(req: Request) {
           billDiscountType: input.billDiscount?.type,
           billDiscountValue: input.billDiscount?.value,
           items: {
-            create: input.items.map((i) => ({
-              productId: i.productId,
+            create: items.map((i) => ({
+              productId: realId(i.productId),
               quantity: i.quantity,
               unitPrice: productsById.get(i.productId)!.sellingPrice,
               discountType: i.discount?.type,
@@ -151,7 +171,7 @@ export async function POST(req: Request) {
           status: hasCredit && paymentCheck.paid < totals.grandTotal ? "PARTIALLY_PAID" : "PAID",
           items: {
             create: totals.lines.map((l) => ({
-              productId: l.productId,
+              productId: realId(l.productId),
               productName: l.productName,
               quantity: l.quantity,
               unitPrice: l.unitPrice,
@@ -177,10 +197,10 @@ export async function POST(req: Request) {
       });
 
       // 10. Products that still have stock tracking on: take the sold quantity out of stock.
-      for (const item of input.items) {
+      for (const item of items) {
         const product = productsById.get(item.productId)!;
-        if (!product.trackInventory) continue;
-        await tx.product.update({ where: { id: product.id }, data: { currentStock: { decrement: item.quantity } } });
+        if (!product.trackInventory || product.openPrice) continue;
+        await tx.product.update({ where: { id: realId(product.id) }, data: { currentStock: { decrement: item.quantity } } });
       }
 
       // 12. Update customer credit ledger if any portion was paid on Credit.
@@ -229,7 +249,8 @@ export async function POST(req: Request) {
         });
       }
 
-      return { invoice, invoiceNumber, totals };
+      // First bill of a brand-new shop: the app asks once "Save only or Connect printer?".
+      return { invoice, invoiceNumber, totals, firstBill: business.invoiceCounter === 1 };
     }, { maxWait: 10_000, timeout: 30_000 }); // remote DBs (Neon/Supabase) need more than the 5s default
 
     // After the bill is saved: token number + audit log together, on separate connections.
@@ -257,7 +278,7 @@ export async function POST(req: Request) {
     // Daily token for the kitchen slip + payment split for the printed bill.
     const tokenNumber = result2.tokenNumber;
     const payments = input.payments.map((p) => ({ method: p.method, amount: p.amount }));
-    return NextResponse.json({ invoice: { ...result.invoice, tokenNumber, payments }, totals: result.totals });
+    return NextResponse.json({ invoice: { ...result.invoice, tokenNumber, payments, firstBill: result.firstBill }, totals: { ...result.totals, lines: result.totals.lines.map((l) => ({ ...l, productId: realId(l.productId) })) } });
   } catch (err) {
     if (err instanceof UnauthenticatedError) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });

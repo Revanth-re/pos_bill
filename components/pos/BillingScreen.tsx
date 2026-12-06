@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { PauseCircle, ChevronUp, Plus, ChevronLeft } from "lucide-react";
+import { PauseCircle, ChevronUp, Plus, ChevronLeft, Star } from "lucide-react";
 import { PosActionsProvider } from "./posActions";
-import { ItemSheet, SizePicker, OtherAmountSheet } from "./QuickSheets";
+import { ItemSheet, SizePicker, OtherAmountSheet, type OtherItem } from "./QuickSheets";
+import { FirstBillChoice, firstChoiceDone } from "./FirstBillChoice";
 import { getCachedSoldOut, loadSoldOut, setSoldOut as saveSoldOut } from "@/lib/pos/soldOut";
 import { getOpenItem } from "@/lib/pos/quickBill";
 import { useStalls } from "@/lib/stalls/client";
@@ -91,6 +92,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
+  /** The shop's very first bill: ask once "Save only or Connect printer?" (bill is already saved). */
+  const [firstChoice, setFirstChoice] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
+  const isFirstBill = (inv: unknown) => Boolean((inv as { firstBill?: boolean } | undefined)?.firstBill) && !firstChoiceDone();
   const [quickPrinting, setQuickPrinting] = useState(false);
   // Fast billing extras
   const [soldOutIds, setSoldOutIds] = useState<string[]>([]);
@@ -120,11 +124,11 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     }),
     [soldOutSet, stallsOn, stallsCfg, stallIdOf]
   );
-  async function addOther(amount: number) {
+  async function addOther({ amount, name, stallId }: OtherItem) {
     setOtherBusy(true);
     try {
       const item = await getOpenItem();
-      useCartStore.getState().addOpenAmount(item, amount);
+      useCartStore.getState().addOpenAmount(item, amount, { name, stallId });
       setOtherOpen(false);
     } catch (e) {
       toast.error(tr((e as Error).message));
@@ -360,6 +364,11 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       return;
     }
     const data = buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined);
+    if (!offline && isFirstBill(invoice)) {
+      useCartStore.getState().clear();
+      setFirstChoice({ data, offline });
+      return;
+    }
     if (getCachedBillFormat().printMode === "never") {
       useCartStore.getState().clear();
       toast.success(savedText(data));
@@ -413,6 +422,10 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     if (result.offline) toast.info(t("toast.savedOffline"));
     const data = buildReceiptData(result.invoice, result.offline ? { clientId: result.clientId, totals, payments } : undefined);
     useCartStore.getState().clear();
+    if (!result.offline && isFirstBill(result.invoice)) {
+      setFirstChoice({ data, offline: false });
+      return;
+    }
     if (!print) {
       // Saved without printing — reprint any time from Bills.
       toast.success(savedText(data));
@@ -463,8 +476,8 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           onClick={() => setOtherOpen(true)}
           className="no-select touch-target flex shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm active:scale-95"
           style={{ width: 44 }}
-          aria-label={tr("Add amount (Other)")}
-          title={tr("Add amount (Other)")}
+          aria-label={tr("Add item (not on menu)")}
+          title={tr("Add item (not on menu)")}
         >
           <Plus className="h-6 w-6" strokeWidth={2.75} />
         </button>
@@ -512,7 +525,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
                             className="no-select flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 text-sm font-extrabold active:scale-95"
                             style={on ? { background: l.color ?? "var(--color-brand)", borderColor: l.color ?? "var(--color-brand)", color: "#fff" } : { borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-ink)" }}
                           >
-                            {l.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : l.color }} /> : <span aria-hidden>★</span>}
+                            {l.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : l.color }} /> : <Star className="h-3.5 w-3.5" aria-hidden />}
                             {l.name}
                           </button>
                         );
@@ -603,7 +616,15 @@ export function BillingScreen({ businessName, cashierName }: Props) {
         />
       )}
       {sizeSheet && <SizePicker group={sizeSheet.group} members={sizeSheet.members} soldOut={soldOutSet} onClose={() => setSizeSheet(null)} />}
-      {otherOpen && <OtherAmountSheet busy={otherBusy} onAdd={(n) => void addOther(n)} onClose={() => setOtherOpen(false)} />}
+      {otherOpen && (
+        <OtherAmountSheet
+          busy={otherBusy}
+          onAdd={(it) => void addOther(it)}
+          onClose={() => setOtherOpen(false)}
+          stalls={stallsOn ? stallsCfg.stalls : []}
+          defaultStall={activeCategory?.startsWith("stall:") ? activeCategory.slice(6) : null}
+        />
+      )}
       <PaymentSheet open={paymentOpen} onClose={() => setPaymentOpen(false)} onSuccess={handleCheckoutSuccess} />
       <HeldBillsSheet
         open={heldOpen}
@@ -613,6 +634,21 @@ export function BillingScreen({ businessName, cashierName }: Props) {
         }}
         productsById={productsById}
       />
+      {firstChoice && (
+        <FirstBillChoice
+          total={firstChoice.data.grandTotal}
+          token={firstChoice.data.tokenNumber}
+          onSaveOnly={() => {
+            toast.success(savedText(firstChoice.data));
+            setFirstChoice(null);
+          }}
+          onConnect={() => {
+            // Print mode is now "Print bill": the receipt opens, connects to the printer and prints this bill.
+            setReceipt(firstChoice);
+            setFirstChoice(null);
+          }}
+        />
+      )}
       <ReceiptModal
         key={receipt?.data.invoiceNumber ?? "closed"}
         open={!!receipt}

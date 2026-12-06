@@ -1,3 +1,4 @@
+import { Phone, MessageCircle, Mail } from "lucide-react";
 import Link from "next/link";
 import { SITE, USE_CASES, CITIES, whatsapp } from "@/lib/marketing/site";
 
@@ -16,9 +17,9 @@ export function Footer() {
             Fast billing, token printing and udhaari khata for restaurants, tiffin centres and cafés. Made in India, for food businesses everywhere.
           </p>
           <div className="mt-5 space-y-1.5 text-sm">
-            <a href={`tel:+${SITE.phoneRaw}`} className="block hover:text-accent">📞 {SITE.phone}</a>
-            <a href={whatsapp()} target="_blank" rel="noopener" className="block hover:text-accent">💬 WhatsApp us</a>
-            <a href={`mailto:${SITE.email}`} className="block break-all hover:text-accent">✉️ {SITE.email}</a>
+            <a href={`tel:+${SITE.phoneRaw}`} className="flex items-center gap-2 hover:text-accent"><Phone className="h-4 w-4 shrink-0" aria-hidden /> {SITE.phone}</a>
+            <a href={whatsapp()} target="_blank" rel="noopener" className="flex items-center gap-2 hover:text-accent"><MessageCircle className="h-4 w-4 shrink-0" aria-hidden /> WhatsApp us</a>
+            <a href={`mailto:${SITE.email}`} className="flex items-center gap-2 break-all hover:text-accent"><Mail className="h-4 w-4 shrink-0" aria-hidden /> {SITE.email}</a>
           </div>
         </div>
         <FooterCol title="Billo">

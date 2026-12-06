@@ -583,7 +583,7 @@ function CustomerDetailSheet({
                 <div className="mt-1 h-10 w-40 animate-pulse rounded-lg bg-white/15" />
               ) : (
                 <p className={cn("text-[clamp(1.9rem,7vw,2.4rem)] font-extrabold leading-tight tabular", balance > 0 ? "text-accent" : "text-white")}>
-                  {balance > 0 ? formatINR(balance) : "Settled ✓"}
+                  {balance > 0 ? formatINR(balance) : "Settled"}
                 </p>
               )}
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/75">

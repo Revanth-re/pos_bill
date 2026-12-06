@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Download, Share, PlusSquare, MoreVertical, CheckCircle2, Loader2, ExternalLink, ChevronRight } from "lucide-react";
+import { X, Download, Share, PlusSquare, MoreVertical, CheckCircle2, Loader2, ExternalLink, ChevronRight, Menu } from "lucide-react";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 
 export const LOGIN_PATH = "/login";
@@ -140,7 +140,7 @@ export function InstallHelpSheet({ open, onClose, onInstalled }: { open: boolean
                 </p>
                 {env.samsung ? (
                   <>
-                    <Step n={1}>Tap the <b>☰ menu</b> at the bottom</Step>
+                    <Step n={1}>Tap the <b><Menu className="inline h-4 w-4 align-[-3px]" aria-hidden /> menu</b> at the bottom</Step>
                     <Step n={2}>Choose <b>Add page to</b> → <b>Home screen</b></Step>
                   </>
                 ) : (

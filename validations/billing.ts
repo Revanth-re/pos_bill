@@ -19,6 +19,10 @@ export const cartLineSchema = z.object({
   discount: discountSchema.optional(),
   /** Only for the shop's "Other" item (₹ Other button): the typed price. Ignored for normal items. */
   price: z.number().positive().max(100000).optional(),
+  /** Only for "Other": what it is ("Extra chutney"), printed on the bill and shown in reports. */
+  name: z.string().trim().max(40).optional(),
+  /** Only for "Other" when stalls are on: which stall it belongs to. */
+  stallId: z.string().cuid().optional(),
 });
 
 export const splitPaymentSchema = z.object({

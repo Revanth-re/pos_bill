@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Star, X } from "lucide-react";
+import { Star, X, Heart } from "lucide-react";
 
 const LABELS = ["", "Poor", "Okay", "Good", "Very good", "Excellent!"];
 
@@ -41,7 +41,7 @@ export function RatingPrompt({ milestone }: { milestone: number }) {
         )}
         {thanks ? (
           <>
-            <p className="text-4xl" aria-hidden>🙏</p>
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-success-soft text-success"><Heart className="h-7 w-7" aria-hidden /></span>
             <h2 className="mt-2 text-xl font-extrabold text-ink">Thank you!</h2>
             <p className="mt-1 text-[15px] text-ink-soft">Your rating helps us make Billo better.</p>
             <button type="button" onClick={() => setOpen(false)} className="mt-5 flex min-h-12 w-full items-center justify-center rounded-xl bg-brand text-base font-bold text-white">
@@ -50,7 +50,7 @@ export function RatingPrompt({ milestone }: { milestone: number }) {
           </>
         ) : (
           <>
-            <p className="text-sm font-semibold text-brand">🎉 {milestone} bills done with Billo!</p>
+            <p className="text-sm font-semibold text-brand">{milestone} bills done with Billo!</p>
             <h2 id="rate-title" className="mt-1 text-xl font-extrabold text-ink">How do you like Billo?</h2>
             <div className="mt-4 flex justify-center gap-1.5" onMouseLeave={() => setHover(0)}>
               {[1, 2, 3, 4, 5].map((n) => (

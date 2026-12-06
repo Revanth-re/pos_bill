@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Phone } from "lucide-react";
+import { Phone, Lock } from "lucide-react";
 import { normalizeIndianMobile, MOBILE_ERROR } from "@/lib/phone";
 
 /**
  * Owners who never gave a mobile number: this popup covers the app and can't be closed
- * (no ✕, outside taps and Esc do nothing) until a valid number is saved. After that it never shows again.
+ * (no close button, outside taps and Esc do nothing) until a valid number is saved. After that it never shows again.
  */
 export function PhoneRequiredModal() {
   const [show, setShow] = useState(false);
@@ -106,7 +106,7 @@ export function PhoneRequiredModal() {
           />
         </div>
         {(error || (phone && !valid)) && <p className="mt-2 text-sm font-semibold text-danger">{error || MOBILE_ERROR}</p>}
-        <p className="mt-2 text-xs text-muted">🔒 Used only for your account. Never shared or sold.</p>
+        <p className="mt-2 flex items-center gap-1 text-xs text-muted"><Lock className="h-3 w-3" aria-hidden /> Used only for your account. Never shared or sold.</p>
         <button
           type="submit"
           disabled={!valid || busy}

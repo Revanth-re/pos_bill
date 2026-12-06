@@ -4,7 +4,8 @@ import type { NotificationType } from "@prisma/client";
 
 export interface Insight {
   type: NotificationType;
-  icon: string;
+  /** Icon name, drawn by the dashboard (no emojis in the app). */
+  icon: "down" | "up" | "money" | "calendar";
   title: string;
   message: string;
   actionLabel: string;
@@ -49,7 +50,7 @@ export async function getBusinessInsights(businessId: string): Promise<Insight[]
     if (changePercent <= -10) {
       insights.push({
         type: "SALES_DROP",
-        icon: "📉",
+        icon: "down",
         title: `Sales dropped ${Math.abs(changePercent).toFixed(0)}% yesterday`,
         message: `₹${yesterdaySales.toLocaleString("en-IN")} vs ₹${dayBeforeSales.toLocaleString("en-IN")} the day before`,
         actionLabel: "View Sales",
@@ -58,7 +59,7 @@ export async function getBusinessInsights(businessId: string): Promise<Insight[]
     } else if (changePercent >= 15) {
       insights.push({
         type: "INFO",
-        icon: "📈",
+        icon: "up",
         title: `Sales grew ${changePercent.toFixed(0)}% yesterday`,
         message: `₹${yesterdaySales.toLocaleString("en-IN")} vs ₹${dayBeforeSales.toLocaleString("en-IN")} the day before`,
         actionLabel: "View Sales",
@@ -76,7 +77,7 @@ export async function getBusinessInsights(businessId: string): Promise<Insight[]
   if (pendingCredit > 0) {
     insights.push({
       type: "PENDING_CREDIT",
-      icon: "💰",
+      icon: "money",
       title: `₹${pendingCredit.toLocaleString("en-IN")} customer credit pending`,
       message: `Across ${customersWithCredit._count} customer${customersWithCredit._count > 1 ? "s" : ""}`,
       actionLabel: "View Udhaari",
@@ -94,7 +95,7 @@ export async function getBusinessInsights(businessId: string): Promise<Insight[]
   if (soonExpiring > 0) {
     insights.push({
       type: "TIFFIN_EXPIRY",
-      icon: "📅",
+      icon: "calendar",
       title: `${soonExpiring} tiffin plan${soonExpiring > 1 ? "s" : ""} expiring within 3 days`,
       message: "Renew before the customer runs out of meals",
       actionLabel: "View Tiffin",

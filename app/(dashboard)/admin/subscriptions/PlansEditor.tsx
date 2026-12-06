@@ -60,7 +60,7 @@ export function PlansEditor({ plans }: { plans: P[] }) {
             <tbody>
               {plans.map((p) => (
                 <tr key={p.id} className="border-t border-border">
-                  <td className="py-2 font-bold">{p.name} {p.isPopular && <span className="ml-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold">★ Popular</span>}{p.isFallback && <span className="ml-1 rounded-full bg-paper px-2 py-0.5 text-[10px]">fallback</span>}</td>
+                  <td className="py-2 font-bold">{p.name} {p.isPopular && <span className="ml-1 rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold">Popular</span>}{p.isFallback && <span className="ml-1 rounded-full bg-paper px-2 py-0.5 text-[10px]">fallback</span>}</td>
                   <td>₹{p.monthlyPrice}</td><td>₹{p.annualPrice}</td>
                   <td>{p.limits.maxProducts ?? "Unlimited"}</td><td>{p.limits.maxStaff ?? "Unlimited"}</td><td>{p.limits.maxStalls === 0 ? "—" : p.limits.maxStalls ?? "Unlimited"}</td><td>{p.limits.historyDays ? `${p.limits.historyDays} days` : "All"}</td>
                   <td><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${p.isActive ? "bg-green-100 text-green-800" : "bg-paper text-muted"}`}>{p.isActive ? "Active" : "Hidden"}</span></td>
@@ -76,7 +76,7 @@ export function PlansEditor({ plans }: { plans: P[] }) {
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs text-muted"><tr><th className="py-2 text-left">Feature</th>{plans.map((p) => <th key={p.id} style={{ padding: "0 6px", textAlign: "center" }}>{p.name}</th>)}</tr></thead>
-            <tbody>{keys.map((k) => <tr key={k} className="border-t border-border"><td className="py-1.5">{FEATURE_LABELS[k] ?? k}</td>{plans.map((p) => <td key={p.id} className={`text-center font-extrabold ${p.features[k] ? "text-brand" : "text-muted"}`}>{p.features[k] ? "✓" : "–"}</td>)}</tr>)}</tbody>
+            <tbody>{keys.map((k) => <tr key={k} className="border-t border-border"><td className="py-1.5">{FEATURE_LABELS[k] ?? k}</td>{plans.map((p) => <td key={p.id} className={`text-center font-extrabold ${p.features[k] ? "text-brand" : "text-muted"}`}>{p.features[k] ? "Yes" : "–"}</td>)}</tr>)}</tbody>
           </table>
         </div>
         <p className="mt-2 text-xs text-muted">Click Edit on a plan to switch features on/off.</p>
@@ -102,7 +102,7 @@ export function PlansEditor({ plans }: { plans: P[] }) {
             </div>
             <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
               <label className="flex items-center gap-2"><input type="checkbox" checked={edit.isActive} disabled={Boolean(edit.isFallback)} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> Show on pricing (active)</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={edit.isPopular} onChange={(e) => setEdit({ ...edit, isPopular: e.target.checked })} /> Recommended (★ Most popular)</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={edit.isPopular} onChange={(e) => setEdit({ ...edit, isPopular: e.target.checked })} /> Recommended (Most popular)</label>
             </div>
             <p className="mt-4 text-sm font-bold text-ink">Features</p>
             <div className="mt-2 grid grid-cols-2 gap-2">

@@ -98,7 +98,7 @@ export default async function AdminSupportPage() {
               <table className="adm-table" style={{ minWidth: 820 }}>
                 <thead><tr><th>Shop</th><th>Plan</th><th>Last bill</th><th className="r">Prev 7 days</th><th>Health</th><th>Owner</th><th></th></tr></thead>
                 <tbody>
-                  {risk.length === 0 && <tr><td colSpan={7} className="adm-empty">🎉 Every paying shop billed in the last 3 days.</td></tr>}
+                  {risk.length === 0 && <tr><td colSpan={7} className="adm-empty">Every paying shop billed in the last 3 days.</td></tr>}
                   {risk.map((s) => (
                     <tr key={s.id}>
                       <td><ShopCell id={s.id} name={s.name} sub={s.city ?? undefined} /></td>
@@ -162,7 +162,7 @@ export default async function AdminSupportPage() {
                 <ul className="adm-list">
                   {stuck.map((s) => (
                     <li key={s.id}>
-                      <Link href={`/admin/shops/${s.id}`} className="grow"><b>{s.name}</b><small>joined {ago(s.createdAt, now)} · {s.products} products · {s.printer?.bluetooth ? "printer ✓" : "no printer"}</small></Link>
+                      <Link href={`/admin/shops/${s.id}`} className="grow"><b>{s.name}</b><small>joined {ago(s.createdAt, now)} · {s.products} products · {s.printer?.bluetooth ? "has printer" : "no printer"}</small></Link>
                       <Contact s={s} />
                     </li>
                   ))}
@@ -174,7 +174,7 @@ export default async function AdminSupportPage() {
 
         <div className="adm-grid adm-g2">
           <Card title={<span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Star style={{ width: 16, height: 16, color: "#eab308" }} /> Low ratings (30 days)</span>} subtitle="3 stars or less — find out what went wrong">
-            {lowRatings.length === 0 ? <p className="adm-empty">No low ratings. 🙌</p> : (
+            {lowRatings.length === 0 ? <p className="adm-empty">No low ratings.</p> : (
               <ul className="adm-list">
                 {lowRatings.map((r) => {
                   const s = byId.get(r.businessId);
@@ -182,7 +182,7 @@ export default async function AdminSupportPage() {
                   return (
                     <li key={r.id}>
                       <Link href={`/admin/shops/${r.businessId}`} className="grow"><b>{s?.name ?? "Shop"}</b><small>{r.staff?.user?.name ?? ""} · {ago(r.createdAt, now)}</small></Link>
-                      <span style={{ color: "#eab308", fontWeight: 800 }}>{"★".repeat(stars)}{"☆".repeat(5 - stars)}</span>
+                      <span style={{ color: "#eab308", fontWeight: 800 }}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} className="inline h-3.5 w-3.5" style={{ fill: n <= stars ? "#eab308" : "none" }} aria-hidden />)}</span>
                     </li>
                   );
                 })}

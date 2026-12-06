@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { X, Trash2 } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
-import { useCartStore, type CartLine } from "@/stores/cartStore";
+import { useCartStore, type CartLine, type CartProduct } from "@/stores/cartStore";
 import { useTr } from "@/lib/i18n/useTr";
 
 interface HeldBillRow {
@@ -14,7 +14,7 @@ interface HeldBillRow {
   label: string | null;
   createdAt: string;
   cartJson: {
-    items: { productId: string; quantity: number; discount?: { type: "PERCENT" | "FIXED"; value: number }; price?: number }[];
+    items: { productId: string; quantity: number; discount?: { type: "PERCENT" | "FIXED"; value: number }; price?: number; name?: string; stallId?: string }[];
     orderType: "DINE_IN" | "TAKEAWAY";
   };
   staff: { user: { name: string } };
@@ -63,12 +63,15 @@ export function HeldBillsSheet({
 
   function handleResume(bill: HeldBillRow) {
     const lines: CartLine[] = [];
-    for (const i of bill.cartJson.items) {
+    for (const [idx, i] of bill.cartJson.items.entries()) {
       // "Other" (₹ typed amount) isn't in the menu list — rebuild it from the saved price.
       const open = getCachedOpenItem();
       const base = productsById.get(i.productId) ?? (i.price && open?.id === i.productId ? open : undefined);
       if (!base) continue;
-      const product = i.price ? { ...base, sellingPrice: i.price, openPrice: true } : base;
+      // An "Other" line keeps its own name / stall and gets its own line key again.
+      const product = i.price
+        ? { ...base, id: `${base.id}~h${idx}`, name: i.name || base.name, sellingPrice: i.price, openPrice: true, stallId: i.stallId ?? (base as CartProduct).stallId ?? null }
+        : base;
       lines.push({ product, quantity: i.quantity, discount: i.discount });
     }
     loadHeldBill(bill.id, lines, bill.cartJson.orderType);

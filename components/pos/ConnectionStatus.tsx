@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { useTr } from "@/lib/i18n/useTr";
 
 /**
- * Renders the 🟢/🟡/🔴 indicator required by spec §12. "Syncing" is driven
+ * Renders the green / yellow / red indicator required by spec §12. "Syncing" is driven
  * by the offline queue's own state (see stores/syncStore.ts), not just the
  * raw navigator.onLine flag, so it stays yellow until pending bills are
  * actually flushed to the server.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, X, ChevronRight } from "lucide-react";
+import { Menu, X, ChevronRight, Sparkles } from "lucide-react";
 import { InstallButton } from "./InstallButton";
 import { useSession } from "next-auth/react";
 import { SITE } from "@/lib/marketing/site";
@@ -24,7 +24,7 @@ export function Header() {
     <header className="sticky top-0 z-50 border-b border-border/70 bg-paper/90 backdrop-blur">
       <Link href="/#free" className="block bg-accent text-brand-deep">
         <p className="container-x flex items-center justify-center gap-2 py-1.5 text-center text-[13px] font-bold sm:text-sm">
-          <span aria-hidden>🎉</span>
+          <Sparkles className="h-4 w-4 shrink-0" aria-hidden />
           <span>Free billing app for your shop · Free setup at your counter.</span>
           <span className="hidden underline underline-offset-2 sm:inline">Book free setup <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></span>
         </p>

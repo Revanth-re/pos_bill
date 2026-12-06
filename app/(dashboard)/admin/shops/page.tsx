@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Download, Search } from "lucide-react";
+import { Download, Search, Printer, Smartphone } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { isBilloAdmin } from "@/lib/admin";
 import { nowMs } from "@/lib/time";
@@ -115,8 +115,8 @@ export default async function AdminShopsPage({ searchParams }: { searchParams: P
                   <td style={{ minWidth: 190 }}>
                     <div className="adm-chips">
                       <Badge tone={s.products ? "teal" : "gray"}>{s.products} items</Badge>
-                      {s.printer?.bluetooth ? <Badge tone="teal">🖨 BT</Badge> : <Badge tone="gray">No printer</Badge>}
-                      {s.devices > 0 && <Badge tone="teal">📱 {s.devices}</Badge>}
+                      {s.printer?.bluetooth ? <Badge tone="teal"><Printer className="inline h-3 w-3 align-[-2px]" aria-hidden /> BT</Badge> : <Badge tone="gray">No printer</Badge>}
+                      {s.devices > 0 && <Badge tone="teal"><Smartphone className="inline h-3 w-3 align-[-2px]" aria-hidden /> {s.devices}</Badge>}
                       {s.printFails7 > 0 && <Badge tone="red">{s.printFails7} print fails</Badge>}
                     </div>
                   </td>

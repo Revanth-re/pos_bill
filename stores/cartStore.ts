@@ -40,7 +40,8 @@ interface CartState {
 
   addProduct: (product: CartProduct) => void;
   /** ₹ Other: adds the typed amount to the single "Other" line (creates it on first use). */
-  addOpenAmount: (product: CartProduct, amount: number) => void;
+  /** "Other" (+ button): a typed amount, with an optional name ("Extra chutney") and stall. */
+  addOpenAmount: (product: CartProduct, amount: number, opts?: { name?: string; stallId?: string | null }) => void;
   /** Replace the cart with these lines (Same again). */
   setLines: (lines: CartLine[]) => void;
   incrementLine: (productId: string) => void;
@@ -79,15 +80,21 @@ export const useCartStore = create<CartState>()(
         }
       },
 
-      addOpenAmount: (product, amount) => {
+      addOpenAmount: (product, amount, opts) => {
         const lines = get().lines;
-        const existing = lines.find((l) => l.product.id === product.id);
         const round = (n: number) => Math.round(n * 100) / 100;
-        if (existing) {
-          set({ lines: lines.map((l) => (l.product.id === product.id ? { ...l, quantity: 1, product: { ...l.product, sellingPrice: round(l.product.sellingPrice * l.quantity + amount) } } : l)) });
-        } else {
-          set({ lines: [...lines, { product: { ...product, openPrice: true, sellingPrice: round(amount) }, quantity: 1 }] });
+        const name = opts?.name?.trim() || product.name;
+        const stallId = opts?.stallId ?? product.stallId ?? null;
+        const price = round(amount);
+        // Same name + same price + same stall again (2 × Extra chutney ₹10) → one line, quantity 2.
+        const same = lines.find((l) => l.product.openPrice && l.product.name === name && l.product.sellingPrice === price && (l.product.stallId ?? null) === stallId);
+        if (same) {
+          set({ lines: lines.map((l) => (l === same ? { ...l, quantity: l.quantity + 1 } : l)) });
+          return;
         }
+        // Each different extra is its own line: id "<other item id>~<line key>" (the key is removed when the bill is sent).
+        const id = `${product.id.split("~")[0]}~${Date.now().toString(36)}${lines.length}`;
+        set({ lines: [...lines, { product: { ...product, id, name, openPrice: true, sellingPrice: price, stallId }, quantity: 1 }] });
       },
 
       setLines: (lines) => set({ lines, heldBillId: undefined }),
@@ -176,9 +183,11 @@ export function estimateCartTotal(lines: CartLine[]): number {
 /** Items as the server wants them: product id, qty, discount — plus the typed price for the "Other" line. */
 export function cartItemsPayload(lines: CartLine[]) {
   return lines.map((l) => ({
-    productId: l.product.id,
+    productId: l.product.id.split("~")[0],
     quantity: l.quantity,
     discount: l.discount,
-    ...(l.product.openPrice ? { price: l.product.sellingPrice } : {}),
+    ...(l.product.openPrice
+      ? { price: l.product.sellingPrice, name: l.product.name.slice(0, 40), ...(l.product.stallId ? { stallId: l.product.stallId } : {}) }
+      : {}),
   }));
 }

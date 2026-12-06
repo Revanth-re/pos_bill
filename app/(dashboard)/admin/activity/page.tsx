@@ -44,7 +44,7 @@ export default async function AdminActivityPage({ searchParams }: { searchParams
     const m = (meta ?? {}) as Record<string, unknown>;
     if (action === "SUPPORT_NOTE") return `${String(m.kind ?? "NOTE")} · ${String(m.by ?? "")}: ${String(m.text ?? "")}`;
     if (action === "PRINT_ISSUE") return `${m.ok ? `slow ${Math.round(Number(m.ms ?? 0) / 100) / 10}s` : "failed"}${m.error ? ` · ${String(m.error)}` : ""}${m.deviceName ? ` · ${String(m.deviceName)}` : ""}`;
-    if (action === "APP_RATING") return "★".repeat(Number(m.stars ?? 0));
+    if (action === "APP_RATING") return `${Number(m.stars ?? 0)} / 5 stars`;
     if (action === "APP_INSTALLED") return [m.platform, m.source === "playstore" ? "Play Store" : "Chrome"].filter(Boolean).join(" · ");
     if (typeof m.name === "string") return m.name;
     return "";

@@ -231,7 +231,7 @@ export function SubscriptionScreen() {
                 const disabled = isCur && (p.isFallback || !paidLive) && !(isCur && data.status === "TRIAL");
                 return (
                   <div key={p.id} className={`relative flex flex-col rounded-2xl border bg-surface p-4 ${p.isPopular ? "border-2 border-brand" : "border-border"}`}>
-                    {p.isPopular && <span className="absolute -top-2.5 right-3 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-extrabold text-ink">★ MOST POPULAR</span>}
+                    {p.isPopular && <span className="absolute -top-2.5 right-3 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-extrabold text-ink">MOST POPULAR</span>}
                     <div className="flex items-center justify-between"><b className="text-ink">{p.name}</b>{isCur && <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-bold">Your plan</span>}</div>
                     <p className="mt-1"><b className="text-2xl text-ink">{rupees(price)}</b><span className="text-sm text-muted">{p.isFallback ? " forever" : cycle === "ANNUAL" ? "/year" : "/month"}</span></p>
                     {cycle === "ANNUAL" && annualSaving(p) > 0 && <p className="text-xs font-bold text-brand">Save {rupees(annualSaving(p))} a year</p>}

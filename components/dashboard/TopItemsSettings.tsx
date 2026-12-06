@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Check, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Plus, Search, X, Star } from "lucide-react";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { useCatalogStore } from "@/stores/catalogStore";
 import { cacheTopItems, type TopCount, type TopItems } from "@/lib/pos/topItems";
@@ -122,7 +122,7 @@ export function TopItemsSettings({ initial, canEdit }: { initial: TopItems; canE
                       : { background: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-ink)" }
                   }
                 >
-                  {st.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : st.color }} /> : <span aria-hidden>★</span>}
+                  {st.color ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? "#fff" : st.color }} /> : <Star className="h-3.5 w-3.5" aria-hidden />}
                   {st.name}
                   <span className="rounded-full px-1.5 text-xs tabular" style={{ background: on ? "rgba(255,255,255,.25)" : "var(--color-paper)" }}>
                     {n}
