@@ -3,7 +3,7 @@
 import { getCachedOpenItem } from "@/lib/pos/quickBill";
 
 import { useEffect, useState } from "react";
-import { X, Trash2 } from "lucide-react";
+import { X, Trash2, User, Clock } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { useCartStore, type CartLine, type CartProduct } from "@/stores/cartStore";
@@ -16,6 +16,10 @@ interface HeldBillRow {
   cartJson: {
     items: { productId: string; quantity: number; discount?: { type: "PERCENT" | "FIXED"; value: number }; price?: number; name?: string; stallId?: string }[];
     orderType: "DINE_IN" | "TAKEAWAY";
+    billDiscount?: { type: "PERCENT" | "FIXED"; value: number } | null;
+    customerId?: string | null;
+    customerName?: string | null;
+    customerPhone?: string | null;
   };
   staff: { user: { name: string } };
 }
@@ -35,6 +39,7 @@ export function HeldBillsSheet({
   const [bills, setBills] = useState<HeldBillRow[]>([]);
   const [loading, setLoading] = useState(false);
   const loadHeldBill = useCartStore((s) => s.loadHeldBill);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -56,9 +61,15 @@ export function HeldBillsSheet({
 
   if (!open) return null;
 
+  // Two taps to delete, so a held bill is never removed by mistake.
   async function handleDelete(id: string) {
-    await fetch(`/api/held-bills/${id}`, { method: "DELETE" });
-    setBills((b) => b.filter((row) => row.id !== id));
+    if (confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
+    setConfirmId(null);
+    const res = await fetch(`/api/held-bills/${id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) setBills((b) => b.filter((row) => row.id !== id));
   }
 
   function handleResume(bill: HeldBillRow) {
@@ -75,6 +86,13 @@ export function HeldBillsSheet({
       lines.push({ product, quantity: i.quantity, discount: i.discount });
     }
     loadHeldBill(bill.id, lines, bill.cartJson.orderType);
+    const c = bill.cartJson;
+    useCartStore.setState({
+      billDiscount: c.billDiscount ?? undefined,
+      customerId: c.customerId ?? undefined,
+      customerName: c.customerName ?? undefined,
+      customerPhone: c.customerPhone ?? undefined,
+    });
     onClose();
   }
 
@@ -101,28 +119,30 @@ export function HeldBillsSheet({
                 return sum + (i.price ? i.price * i.quantity : p ? p.sellingPrice * i.quantity : 0);
               }, 0);
               return (
-                <li
-                  key={bill.id}
-                  className="flex items-center justify-between border border-border p-3"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      {bill.label || `${tr("Bill")} · ${bill.staff.user.name}`}
+                <li key={bill.id} className="rounded-xl border border-border p-3" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <p className="text-sm font-bold text-ink" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      {bill.cartJson.customerName ? <User className="h-4 w-4 text-brand" style={{ flexShrink: 0 }} /> : null}
+                      <span className="truncate">{bill.cartJson.customerName || bill.label || `${tr("Bill")} · ${bill.staff.user.name}`}</span>
                     </p>
                     <p className="text-xs text-muted tabular">
-                      {bill.cartJson.items.length} items · {formatINR(total)}
+                      {tr("{n} items", { n: bill.cartJson.items.length })} · {formatINR(total)}
+                    </p>
+                    <p className="text-xs text-muted" style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
+                      <Clock className="h-3 w-3" />
+                      {tr("Held {time}", { time: heldTime(bill.createdAt) })}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                     <Button size="sm" onClick={() => handleResume(bill)}>
-                      Resume
+                      {tr("Resume")}
                     </Button>
                     <button
                       onClick={() => handleDelete(bill.id)}
-                      className="touch-target rounded-lg p-2 text-muted hover:bg-danger-soft hover:text-danger"
+                      className={confirmId === bill.id ? "rounded-lg bg-danger px-2.5 py-2 text-xs font-bold text-white" : "touch-target rounded-lg p-2 text-muted hover:bg-danger-soft hover:text-danger"}
                       aria-label={tr("Delete held bill")}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {confirmId === bill.id ? tr("Delete?") : <Trash2 className="h-4 w-4" />}
                     </button>
                   </div>
                 </li>
@@ -133,4 +153,11 @@ export function HeldBillsSheet({
       </div>
     </div>
   );
+}
+
+/** "3:15 pm" today, otherwise "08 Dec, 3:15 pm". */
+function heldTime(iso: string) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}, ${time}`;
 }

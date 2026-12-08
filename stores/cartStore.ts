@@ -36,6 +36,7 @@ interface CartState {
   billDiscount?: { type: DiscountType; value: number };
   customerId?: string;
   customerName?: string;
+  customerPhone?: string;
   heldBillId?: string;
 
   addProduct: (product: CartProduct) => void;
@@ -51,7 +52,7 @@ interface CartState {
   setLineDiscount: (productId: string, discount?: { type: DiscountType; value: number }) => void;
   setBillDiscount: (discount?: { type: DiscountType; value: number }) => void;
   setOrderType: (type: "DINE_IN" | "TAKEAWAY") => void;
-  setCustomer: (id?: string, name?: string) => void;
+  setCustomer: (id?: string, name?: string, phone?: string | null) => void;
   loadHeldBill: (heldBillId: string, lines: CartLine[], orderType: "DINE_IN" | "TAKEAWAY") => void;
   clear: () => void;
 }
@@ -64,6 +65,7 @@ export const useCartStore = create<CartState>()(
       billDiscount: undefined,
       customerId: undefined,
       customerName: undefined,
+      customerPhone: undefined,
       heldBillId: undefined,
 
       addProduct: (product) => {
@@ -136,7 +138,7 @@ export const useCartStore = create<CartState>()(
 
       setBillDiscount: (discount) => set({ billDiscount: discount }),
       setOrderType: (type) => set({ orderType: type }),
-      setCustomer: (id, name) => set({ customerId: id, customerName: name }),
+      setCustomer: (id, name, phone) => set({ customerId: id, customerName: name, customerPhone: phone ?? undefined }),
 
       loadHeldBill: (heldBillId, lines, orderType) => set({ heldBillId, lines, orderType }),
 
@@ -146,6 +148,7 @@ export const useCartStore = create<CartState>()(
           billDiscount: undefined,
           customerId: undefined,
           customerName: undefined,
+          customerPhone: undefined,
           heldBillId: undefined,
           orderType: "DINE_IN",
         }),
@@ -159,6 +162,7 @@ export const useCartStore = create<CartState>()(
         billDiscount: s.billDiscount,
         customerId: s.customerId,
         customerName: s.customerName,
+        customerPhone: s.customerPhone,
         heldBillId: s.heldBillId,
       }),
     }

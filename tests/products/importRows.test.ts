@@ -32,9 +32,18 @@ describe("parseRows", () => {
       "Price is empty",
       '"{v}" is not a number',
       "GST must be 0, 5, 12, 18 or 28",
-      "Already in your products, skipped",
+      "Same item is repeated in this file",
     ]);
     expect(r.issues[0].row).toBe(2);
+  });
+
+  it("marks items already in the shop as updates", () => {
+    const r = parseRows([head, ["Poha", 90, "Breakfast"], ["Upma", 50]], ["poha"]);
+    if ("error" in r) throw new Error(r.error);
+    expect(r.ready).toEqual([
+      expect.objectContaining({ name: "Poha", category: "Breakfast", update: true }),
+      expect.not.objectContaining({ update: true }),
+    ]);
   });
 
   it("needs the header", () => {

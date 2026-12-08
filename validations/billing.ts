@@ -59,6 +59,9 @@ export const holdBillSchema = z.object({
   items: z.array(cartLineSchema).min(1),
   billDiscount: discountSchema.nullish(),
   customerId: z.string().cuid().nullish(),
+  /** Shown in the Held bills list and put back on resume. */
+  customerName: z.string().trim().max(120).nullish(),
+  customerPhone: z.string().trim().max(20).nullish(),
   /** One id per hold tap: a repeated tap or retry with the same id never makes a second copy. */
   clientHoldId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
 });

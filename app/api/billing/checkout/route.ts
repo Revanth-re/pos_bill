@@ -292,8 +292,9 @@ export async function POST(req: Request) {
     if (err instanceof Prisma.PrismaClientKnownRequestError) {
       // Never leak raw DB errors to the client — spec §22.
       console.error("Checkout DB error:", err.code, err.message);
+      // The short code (e.g. P2002) helps us find the cause without showing DB details.
       return NextResponse.json(
-        { error: "Unable to save the bill. Please try again." },
+        { error: `Unable to save the bill (code ${err.code}). Please try again.`, code: err.code },
         { status: 500 }
       );
     }
@@ -302,8 +303,9 @@ export async function POST(req: Request) {
     if (/connect|timeout|terminated|tenant|ENOTFOUND|ECONN/i.test(String((err as Error)?.message ?? ""))) {
       await alertDbDown(err, "saving a bill").catch(() => {});
     }
+    const name = (err as Error)?.name && (err as Error).name !== "Error" ? (err as Error).name : "E500";
     return NextResponse.json(
-      { error: "Unable to save the bill. Please try again." },
+      { error: `Unable to save the bill (code ${name}). Please try again.`, code: name },
       { status: 500 }
     );
   }

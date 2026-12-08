@@ -12,6 +12,8 @@ export type ImportRow = {
   gst: number;
   unit: string;
   stall?: string;
+  /** Item already in the shop — its price/category/etc. get updated. */
+  update?: boolean;
 };
 
 export type RowIssue = { row: number; name: string; error: string; v?: string };
@@ -91,7 +93,8 @@ export function parseRows(rows: unknown[][], existing: Iterable<string> = []): P
   const head = findHeader(rows);
   if (!head) return { error: "no-header" };
   const { index, map } = head;
-  const seen = new Set(Array.from(existing, (n) => n.trim().toLowerCase()));
+  const have = new Set(Array.from(existing, (n) => n.trim().toLowerCase()));
+  const seen = new Set<string>();
   const ready: ImportRow[] = [];
   const issues: RowIssue[] = [];
   let total = 0;
@@ -118,8 +121,9 @@ export function parseRows(rows: unknown[][], existing: Iterable<string> = []): P
     const rawUnit = key(get(r, "unit"));
     const unit = rawUnit ? UNITS[rawUnit] ?? text(get(r, "unit")).slice(0, 20) : "pc";
     const lower = shown.toLowerCase();
-    if (seen.has(lower)) { issues.push({ row: rowNo, name: shown, error: "Already in your products, skipped" }); continue; }
+    if (seen.has(lower)) { issues.push({ row: rowNo, name: shown, error: "Same item is repeated in this file" }); continue; }
     seen.add(lower);
+    const update = have.has(lower) || undefined;
     ready.push({
       name,
       price: Math.round(price * 100) / 100,
@@ -128,6 +132,7 @@ export function parseRows(rows: unknown[][], existing: Iterable<string> = []): P
       gst,
       unit,
       stall: text(get(r, "stall")).slice(0, 60) || undefined,
+      ...(update ? { update } : {}),
     });
   }
   if (total === 0) return { error: "empty" };

@@ -4,7 +4,9 @@ import { useMemo, useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, X, Search, IndianRupee, Pencil, Trash2, Printer, MessageCircle } from "lucide-react";
+import { Plus, X, Search, IndianRupee, Pencil, Trash2, Printer, MessageCircle, FileSpreadsheet } from "lucide-react";
+import { CustomerImportSheet } from "@/components/customers/CustomerImportSheet";
+import { useTr } from "@/lib/i18n/useTr";
 import { toast } from "@/stores/toastStore";
 import { buildStatementRows, buildStatementText, type StatementData } from "@/lib/printing/statement";
 import { rowsToBytes } from "@/lib/printing/escpos";
@@ -61,6 +63,8 @@ export function CustomersScreen({
 
   const [query, setQuery] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const tr = useTr();
   const [selected, setSelected] = useState<CustomerRow | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
@@ -109,11 +113,18 @@ export function CustomersScreen({
           </p>
         </div>
         {canManage && (
-          <Button onClick={() => setFormOpen(true)}>
-            <span className="inline-flex items-center gap-1.5">
-              <Plus className="h-4 w-4" /> Add Customer
-            </span>
-          </Button>
+          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+            <Button variant="secondary" onClick={() => setImportOpen(true)} aria-label={tr("Upload from Excel")}>
+              <span className="inline-flex items-center gap-1.5">
+                <FileSpreadsheet className="h-4 w-4" /> <span className="hidden sm:inline">{tr("Upload from Excel")}</span><span className="sm:hidden">{tr("Excel")}</span>
+              </span>
+            </Button>
+            <Button onClick={() => setFormOpen(true)}>
+              <span className="inline-flex items-center gap-1.5">
+                <Plus className="h-4 w-4" /> <span className="hidden sm:inline">{tr("Add Customer")}</span><span className="sm:hidden">{tr("Add")}</span>
+              </span>
+            </Button>
+          </div>
         )}
       </div>
 
@@ -154,7 +165,14 @@ export function CustomersScreen({
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
           <p className="mb-3 text-base text-muted">{showAll ? "No customers yet" : "No pending udhaari — everyone has paid."}</p>
-          {canManage && <Button onClick={() => setFormOpen(true)}>Add Customer</Button>}
+          {canManage && (
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+              <Button onClick={() => setFormOpen(true)}>{tr("Add Customer")}</Button>
+              <Button variant="secondary" onClick={() => setImportOpen(true)}>
+                <span className="inline-flex items-center gap-1.5"><FileSpreadsheet className="h-4 w-4" /> {tr("Upload from Excel")}</span>
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <ul className="rounded-2xl border border-border bg-surface divide-y divide-border shadow-sm overflow-hidden">
@@ -187,6 +205,13 @@ export function CustomersScreen({
         </ul>
       )}
 
+      {importOpen && (
+        <CustomerImportSheet
+          onClose={() => setImportOpen(false)}
+          onDone={() => void ensureCustomers({ force: true })}
+          existing={customers.map((c) => ({ name: c.name, phone: c.phone ?? null }))}
+        />
+      )}
       {formOpen && (
         <AddCustomerSheet
           onClose={() => setFormOpen(false)}

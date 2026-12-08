@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { X, Banknote, Smartphone, CreditCard, HandCoins, User } from "lucide-react";
+import { X, Banknote, Smartphone, CreditCard, HandCoins, User, PauseCircle } from "lucide-react";
 import { useCartStore, cartItemsPayload } from "@/stores/cartStore";
 import { cartTotals } from "@/lib/billing/clientTotals";
 import type { BillTotals } from "@/lib/billing/calculateTotals";
@@ -35,10 +35,13 @@ export function PaymentSheet({
   open,
   onClose,
   onSuccess,
+  onHold,
 }: {
   open: boolean;
   onClose: () => void;
   onSuccess: (result: CheckoutSuccess) => void;
+  /** Park this bill (with its customer) in Held bills — pay later. */
+  onHold?: () => void;
 }) {
   const tr = useTr();
   const lines = useCartStore((s) => s.lines);
@@ -151,16 +154,19 @@ export function PaymentSheet({
             <p className="text-3xl font-extrabold text-ink tabular">{formatINR(estimatedTotal)}</p>
           </div>
 
-          <button
+          <div
+            role="button"
+            tabIndex={0}
             onClick={() => setCustomerPickerOpen(true)}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm text-left touch-target hover:border-brand/40"
+            onKeyDown={(e) => e.key === "Enter" && setCustomerPickerOpen(true)}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface p-3 shadow-sm text-left touch-target hover:border-brand/40"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-border bg-paper text-ink-soft">
               <User className="h-4 w-4" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-semibold text-ink-soft">Customer</p>
-              <p className="font-bold text-ink">{customerName || "None — tap to select"}</p>
+              <p className="text-sm font-semibold text-ink-soft">{tr("Customer")}</p>
+              <p className="font-bold text-ink">{customerName || tr("None — tap to select or add")}</p>
             </div>
             {customerId && (
               <button
@@ -170,10 +176,10 @@ export function PaymentSheet({
                 }}
                 className="text-sm font-semibold text-danger"
               >
-                Clear
+                {tr("Clear")}
               </button>
             )}
-          </button>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             {METHODS.map(({ id, label, icon: Icon }) => {
@@ -229,7 +235,7 @@ export function PaymentSheet({
 
           {needsCustomer && (
             <p className="border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger rounded-xl">
-              Select a customer before charging to credit.
+              {tr("Select a customer before charging to credit.")}
             </p>
           )}
 
@@ -238,8 +244,15 @@ export function PaymentSheet({
           )}
         </div>
 
-        <div className="border-t border-border p-4">
-          <Button className="w-full" size="lg" disabled={submitting} onClick={handleSubmit}>
+        <div className="border-t border-border p-4" style={{ display: "flex", gap: 10 }}>
+          {onHold && (
+            <Button variant="secondary" size="lg" disabled={submitting} onClick={onHold} aria-label={tr("Hold this bill")}>
+              <span className="inline-flex items-center gap-1.5">
+                <PauseCircle className="h-5 w-5" /> {tr("Hold")}
+              </span>
+            </Button>
+          )}
+          <Button className="flex-1" size="lg" disabled={submitting} onClick={handleSubmit}>
             {submitting ? tr("Processing…") : tr("Confirm {amount}", { amount: formatINR(estimatedTotal) })}
           </Button>
         </div>
@@ -248,8 +261,8 @@ export function PaymentSheet({
       <CustomerPickerSheet
         open={customerPickerOpen}
         onClose={() => setCustomerPickerOpen(false)}
-        onSelect={(id, name) => {
-          setCustomer(id, name);
+        onSelect={(id, name, phone) => {
+          setCustomer(id, name, phone);
           setCustomerPickerOpen(false);
         }}
       />

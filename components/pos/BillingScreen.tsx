@@ -360,7 +360,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       grandTotal: Number(inv?.grandTotal ?? local.grandTotal),
       payments: (inv?.payments ?? offline?.payments ?? []).map((p) => ({ method: p.method, amount: Number(p.amount) })),
       invoiceId: inv?.id,
-      customerPhone: customerPhoneFor(useCartStore.getState().customerId),
+      customerPhone: useCartStore.getState().customerPhone ?? customerPhoneFor(useCartStore.getState().customerId),
     };
   }
 
@@ -379,7 +379,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       const total = Number((invoice as { grandTotal?: number } | undefined)?.grandTotal ?? totals?.grandTotal ?? cartTotals(lines, useCartStore.getState().billDiscount).grandTotal);
       toast.success(tr("{amount} added to the customer's credit", { amount: formatINR(total) }));
       void useCatalogStore.getState().ensureCustomers({ force: true });
+      const credit = buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined);
       useCartStore.getState().clear();
+      showSaved(credit); // can still send this bill on WhatsApp
       return;
     }
     const data = buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined);
@@ -644,7 +646,15 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           defaultStall={activeCategory?.startsWith("stall:") ? activeCategory.slice(6) : null}
         />
       )}
-      <PaymentSheet open={paymentOpen} onClose={() => setPaymentOpen(false)} onSuccess={handleCheckoutSuccess} />
+      <PaymentSheet
+        open={paymentOpen}
+        onClose={() => setPaymentOpen(false)}
+        onSuccess={handleCheckoutSuccess}
+        onHold={() => {
+          setPaymentOpen(false);
+          void holdCurrentBill();
+        }}
+      />
       <HeldBillsSheet
         open={heldOpen}
         onClose={() => {
@@ -706,7 +716,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
    */
   async function holdCurrentBill() {
     if (holdingRef.current) return;
-    const { lines, orderType, billDiscount, customerId, clear } = useCartStore.getState();
+    const { lines, orderType, billDiscount, customerId, customerName, customerPhone, heldBillId, clear } = useCartStore.getState();
     if (lines.length === 0) return;
     holdingRef.current = true;
     const snapshot = useCartStore.getState();
@@ -715,17 +725,22 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       orderType,
       billDiscount: billDiscount ?? undefined,
       customerId: customerId ?? undefined,
+      customerName: customerName ?? undefined,
+      customerPhone: customerPhone ?? undefined,
       items: cartItemsPayload(lines),
     };
+    // A resumed held bill is saved back into the SAME held bill (no second copy).
+    const url = heldBillId ? `/api/held-bills/${heldBillId}` : "/api/held-bills";
+    const method = heldBillId ? "PUT" : "POST";
     clear();
     setCartOpenMobile(false);
-    toast.info(t("pos.holdBill"));
+    toast.info(snapshot.customerName ? tr("Bill held for {name} · open it from Held", { name: snapshot.customerName }) : tr("Bill held · open it from Held"));
     try {
       let res: Response | null = null;
       for (let attempt = 0; attempt < 3 && !res?.ok; attempt++) {
         if (attempt) await new Promise((r) => setTimeout(r, 800 * attempt));
-        res = await fetch("/api/held-bills", {
-          method: "POST",
+        res = await fetch(url, {
+          method,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         }).catch(() => null);
@@ -740,6 +755,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
         orderType: snapshot.orderType,
         billDiscount: snapshot.billDiscount,
         customerId: snapshot.customerId,
+        customerName: snapshot.customerName,
+        customerPhone: snapshot.customerPhone,
+        heldBillId: snapshot.heldBillId,
       });
       toast.error("Couldn't hold the bill — check internet and try again.");
     } finally {

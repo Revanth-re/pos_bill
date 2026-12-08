@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, Plus, Trash2, Percent, Tag, Save } from "lucide-react";
+import { Minus, Plus, Trash2, Percent, Tag, Save, UserPlus, User, X } from "lucide-react";
+import { CustomerPickerSheet } from "./CustomerPickerSheet";
 import { PayButton } from "./PayButton";
 import { useCartStore } from "@/stores/cartStore";
 import { cartTotals } from "@/lib/billing/clientTotals";
@@ -33,6 +34,10 @@ export function CartPanel({
   const setLineDiscount = useCartStore((s) => s.setLineDiscount);
   const billDiscount = useCartStore((s) => s.billDiscount);
   const setBillDiscount = useCartStore((s) => s.setBillDiscount);
+  const customerName = useCartStore((s) => s.customerName);
+  const customerPhone = useCartStore((s) => s.customerPhone);
+  const setCustomer = useCartStore((s) => s.setCustomer);
+  const [pickCustomer, setPickCustomer] = useState(false);
   const orderType = useCartStore((s) => s.orderType);
   const setOrderType = useCartStore((s) => s.setOrderType);
 
@@ -155,6 +160,35 @@ export function CartPanel({
 
       {lines.length > 0 && (
         <div className="border-t border-border p-4 space-y-3">
+          <div
+            className="rounded-xl border border-border bg-surface"
+            style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 6px 6px 12px", minHeight: 48 }}
+          >
+            {customerName ? <User className="h-4 w-4 text-brand" style={{ flexShrink: 0 }} /> : <UserPlus className="h-4 w-4 text-muted" style={{ flexShrink: 0 }} />}
+            <button onClick={() => setPickCustomer(true)} className="text-left" style={{ flex: 1, minWidth: 0 }}>
+              {customerName ? (
+                <>
+                  <span className="block truncate text-sm font-bold text-ink">{customerName}</span>
+                  {customerPhone && <span className="block text-xs text-muted">{customerPhone}</span>}
+                </>
+              ) : (
+                <span className="text-sm font-semibold text-ink-soft">{tr("Add customer")} <span className="font-normal text-muted">({tr("optional")})</span></span>
+              )}
+            </button>
+            {customerName && (
+              <button onClick={() => setCustomer(undefined, undefined)} aria-label={tr("Remove customer")} className="rounded-full p-2 text-muted hover:bg-paper">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <CustomerPickerSheet
+            open={pickCustomer}
+            onClose={() => setPickCustomer(false)}
+            onSelect={(id, name, phone) => {
+              setCustomer(id, name, phone);
+              setPickCustomer(false);
+            }}
+          />
           <BillDiscountRow value={billDiscount} onChange={setBillDiscount} />
 
           <div className="receipt-edge rounded-t-xl bg-brand-dark px-4 pt-3 pb-5 text-white">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Download, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ImagePlus, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useTr } from "@/lib/i18n/useTr";
@@ -11,7 +11,7 @@ import { parseRows, parseCsv, IMPORT_MAX_ROWS, productFullName, type ImportRow, 
 type Step =
   | { kind: "pick" }
   | { kind: "check"; file: string; ready: ImportRow[]; issues: RowIssue[] }
-  | { kind: "done"; added: number; newCategories: number };
+  | { kind: "done"; added: number; updated: number; newCategories: number };
 
 const SAMPLE = "/samples/billo-products-sample.xlsx";
 const COLUMNS: { name: string; must?: boolean; hint: string }[] = [
@@ -32,6 +32,11 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showAllIssues, setShowAllIssues] = useState(false);
+
+  // Load the Excel reader while the shop is reading the steps, so the file opens instantly.
+  useEffect(() => {
+    void import("read-excel-file/browser").catch(() => {});
+  }, []);
 
   async function readFile(f: File) {
     setReading(true);
@@ -81,7 +86,7 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
         toast.error(body.error ?? tr("Unable to add the products."));
         return;
       }
-      setStep({ kind: "done", added: body.added ?? 0, newCategories: body.newCategories ?? 0 });
+      setStep({ kind: "done", added: body.added ?? 0, updated: body.updated ?? 0, newCategories: body.newCategories ?? 0 });
       const store = useCatalogStore.getState();
       void store.ensureManagedCatalog({ force: true });
       void store.ensurePosCatalog({ force: true });
@@ -158,10 +163,19 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
                 <FileSpreadsheet className="h-4 w-4 shrink-0" />
                 <span className="truncate">{step.file}</span>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <Count tone="good" n={step.ready.length} label={tr("ready")} />
-                <Count tone="warn" n={step.issues.length} label={tr("need fixing")} />
-              </div>
+              {(() => {
+                const upd = step.ready.filter((r) => r.update).length;
+                return (
+                  <div style={{ display: "grid", gridTemplateColumns: upd ? "1fr 1fr 1fr" : "1fr 1fr", gap: 10 }}>
+                    <Count tone="good" n={step.ready.length - upd} label={tr("new")} />
+                    {upd > 0 && <Count tone="info" n={upd} label={tr("will update")} />}
+                    <Count tone="warn" n={step.issues.length} label={tr("need fixing")} />
+                  </div>
+                );
+              })()}
+              {step.ready.some((r) => r.update) && (
+                <p className="text-xs text-muted">{tr("Items already in your products get the new price, category, GST and unit from the file. Photos stay.")}</p>
+              )}
 
               {step.issues.length > 0 && (
                 <div className="rounded-xl border border-border">
@@ -194,7 +208,10 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
                     <div key={i} className="text-sm" style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 12px", borderTop: i ? "1px solid var(--color-border, #e5e7eb)" : undefined }}>
                       <div style={{ minWidth: 0 }}>
                         <div className="font-semibold text-ink truncate">{productFullName(r.name, r.size)}</div>
-                        <div className="text-xs text-muted">{r.category ?? tr("No category")}</div>
+                        <div className="text-xs text-muted">
+                          {r.category ?? tr("No category")}
+                          {r.update && <span style={{ marginLeft: 6, color: "#1D4ED8", fontWeight: 700 }}>· {tr("Update")}</span>}
+                        </div>
                       </div>
                       <div className="font-bold text-ink" style={{ whiteSpace: "nowrap" }}>₹{r.price}</div>
                     </div>
@@ -215,6 +232,7 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
                 <CheckCircle2 className="h-9 w-9" style={{ color: "#16A34A" }} />
               </div>
               <div className="text-xl font-extrabold text-ink">{tr("{n} products added", { n: step.added })}</div>
+              {step.updated > 0 && <div className="text-sm font-semibold text-ink-soft">{tr("{n} products updated", { n: step.updated })}</div>}
               {step.newCategories > 0 && <div className="text-sm text-muted">{tr("{n} new categories made", { n: step.newCategories })}</div>}
               <div className="rounded-xl bg-paper text-sm text-muted" style={{ display: "flex", gap: 10, padding: 12, textAlign: "left", marginTop: 6 }}>
                 <ImagePlus className="h-5 w-5 shrink-0 text-brand" />
@@ -229,7 +247,7 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
             <>
               <Button variant="secondary" onClick={() => setStep({ kind: "pick" })}>{tr("Back")}</Button>
               <Button className="flex-1" loading={saving} disabled={step.ready.length === 0} onClick={() => save(step.ready)}>
-                {tr("Add {n} products", { n: step.ready.length })}
+                {step.ready.some((r) => r.update) ? tr("Save {n} items", { n: step.ready.length }) : tr("Add {n} products", { n: step.ready.length })}
               </Button>
             </>
           )}
@@ -263,8 +281,9 @@ function Stepper({ n, title, text, children }: { n: number; title: string; text:
   );
 }
 
-function Count({ tone, n, label }: { tone: "good" | "warn"; n: number; label: string }) {
-  const c = tone === "good" ? { bg: "#F0FDF4", fg: "#15803D", bd: "#BBF7D0" } : { bg: "#FFFBEB", fg: "#B45309", bd: "#FDE68A" };
+function Count({ tone, n, label }: { tone: "good" | "warn" | "info"; n: number; label: string }) {
+  const c =
+    tone === "good" ? { bg: "#F0FDF4", fg: "#15803D", bd: "#BBF7D0" } : tone === "info" ? { bg: "#EFF6FF", fg: "#1D4ED8", bd: "#BFDBFE" } : { bg: "#FFFBEB", fg: "#B45309", bd: "#FDE68A" };
   return (
     <div style={{ background: c.bg, border: `1px solid ${c.bd}`, borderRadius: 14, padding: "12px 14px" }}>
       <div style={{ color: c.fg, fontSize: 26, fontWeight: 800, lineHeight: 1 }}>{n}</div>
