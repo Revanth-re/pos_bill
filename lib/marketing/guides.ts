@@ -142,7 +142,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "mini-billing-machine-for-small-shop",
-    title: "Mini Billing Machine for Small Shops – Best Option in 2026 | Billo",
+    title: "Mini Billing Machine for Shop: Which One to Buy in 2026? | Billo",
     description: "Want a mini billing machine for your shop? Compare a traditional billing machine with a phone + Bluetooth printer setup, and see which saves more money.",
     h1: "Mini billing machine for small shops: old machine vs phone + printer",
     intro: "A mini billing machine helps small shops print bills quickly. Today you have two choices — a traditional billing machine, or your phone with a small thermal printer.",
