@@ -14,7 +14,7 @@ const { auth } = NextAuth(edgeAuthConfig);
 // A default export is still valid here — only the filename changed.
 // Public website pages (SEO) — open to everyone, logged in or not.
 const PUBLIC_EXACT = new Set(["/", "/pricing", "/features", "/hi", "/te", "/contact", "/privacy", "/terms", "/guides"]);
-const PUBLIC_PREFIXES = ["/for/", "/billing-software/", "/guides/"];
+const PUBLIC_PREFIXES = ["/for/", "/billing-software/", "/guides/", "/b/"];
 function isPublicPage(pathname: string) {
   return PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 }

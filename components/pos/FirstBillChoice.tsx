@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BarChart3, Printer, Check, Loader2, CheckCircle2 } from "lucide-react";
 import { useTr } from "@/lib/i18n/useTr";
 import { cacheBillFormat, getCachedBillFormat, type BillFormat } from "@/lib/printing/billFormat";
-import { formatINR, cn } from "@/lib/utils";
+import { formatINR } from "@/lib/utils";
 
 const DONE_KEY = "billo-first-bill-choice";
 
@@ -52,36 +52,56 @@ export function FirstBillChoice({
     else onConnect();
   }
 
-  const slot = "relative flex flex-col items-center rounded-2xl border-2 px-2.5 pb-3 pt-4 text-center";
+  // Layout uses inline styles so it looks the same on every build (no dependence on generated utility classes).
+  const iconBox = (bg: string, fg: string): React.CSSProperties => ({ width: 56, height: 56, borderRadius: 16, background: bg, color: fg, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" });
+  const slot = (on: boolean): React.CSSProperties => ({
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    textAlign: "center",
+    borderRadius: 18,
+    border: `2px solid ${on ? "var(--color-brand)" : "var(--color-border)"}`,
+    background: on ? "color-mix(in srgb, var(--color-brand) 7%, white)" : "var(--color-paper)",
+    padding: "22px 10px 12px",
+  });
+  const list: React.CSSProperties = { listStyle: "none", width: "100%", marginTop: 10, display: "flex", flexDirection: "column", gap: 5, textAlign: "left", fontSize: 12, fontWeight: 700, color: "var(--color-success)" };
+  const li: React.CSSProperties = { display: "flex", gap: 5, alignItems: "flex-start", lineHeight: 1.3 };
+  const tick = <Check style={{ width: 14, height: 14, flex: "none", marginTop: 1 }} aria-hidden />;
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 sm:items-center sm:p-4">
-      <div className="toast-enter w-full rounded-t-3xl bg-surface p-4 shadow-lg sm:max-w-md sm:rounded-3xl pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border sm:hidden" />
-        <span className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success"><CheckCircle2 className="h-7 w-7" aria-hidden /></span>
-        <p className="text-center text-lg font-extrabold text-ink">{tr("Your first bill is saved!")}</p>
-        <p className="mt-1 text-center text-sm text-muted">
+      <div className="toast-enter w-full rounded-t-3xl bg-surface p-4 shadow-lg sm:max-w-md sm:rounded-3xl" style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}>
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          <span style={{ width: 48, height: 48, borderRadius: 999, background: "var(--color-success-soft)", color: "var(--color-success)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <CheckCircle2 style={{ width: 28, height: 28 }} aria-hidden />
+          </span>
+        </div>
+        <p className="mt-2 text-center text-lg font-extrabold text-ink">{tr("Your first bill is saved!")}</p>
+        <p className="mt-0.5 text-center text-sm text-muted">
           {token ? tr("Token {n}", { n: token }) + " · " : ""}
           {formatINR(total)}
         </p>
         <p className="mt-2 text-center text-sm font-semibold text-ink-soft">{tr("How do you want to use Billo? You can change this anytime in Settings.")}</p>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 18 }}>
           {/* Left: Save only */}
-          <div className={cn(slot, "border-border bg-paper")}>
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand">
-              <BarChart3 className="h-7 w-7" />
+          <div style={slot(false)}>
+            <span style={iconBox("var(--color-brand-soft)", "var(--color-brand)")}>
+              <BarChart3 style={{ width: 28, height: 28 }} aria-hidden />
             </span>
             <p className="mt-2 text-base font-extrabold text-ink">{tr("Save only")}</p>
-            <p className="mt-1 min-h-[2.6em] text-xs leading-snug text-muted">{tr("Track sales, cash & UPI. No printer needed.")}</p>
-            <ul className="mt-2 w-full space-y-1 text-left text-[11.5px] font-bold text-success">
-              <li className="flex gap-1"><Check className="h-3.5 w-3.5 shrink-0" />{tr("Daily sales report")}</li>
-              <li className="flex gap-1"><Check className="h-3.5 w-3.5 shrink-0" />{tr("Share bill on WhatsApp")}</li>
+            <p className="mt-1 text-xs text-muted" style={{ lineHeight: 1.35, minHeight: "2.7em" }}>{tr("Track sales, cash & UPI. No printer needed.")}</p>
+            <ul style={list}>
+              <li style={li}>{tick}{tr("Daily sales report")}</li>
+              <li style={li}>{tick}{tr("Share bill on WhatsApp")}</li>
             </ul>
+            <div style={{ flex: 1 }} />
             <button
               type="button"
               disabled={!!busy}
               onClick={() => void choose("never", "save")}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border-2 border-brand bg-surface text-sm font-extrabold text-brand disabled:opacity-60"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl text-sm font-extrabold disabled:opacity-60"
+              style={{ minHeight: 44, border: "2px solid var(--color-brand)", color: "var(--color-brand)", background: "var(--color-surface)" }}
             >
               {busy === "save" && <Loader2 className="h-4 w-4 animate-spin" />}
               {tr("Save bill")}
@@ -89,22 +109,28 @@ export function FirstBillChoice({
           </div>
 
           {/* Right: Connect printer */}
-          <div className={cn(slot, "border-brand bg-brand-soft/50")}>
-            <span className="absolute -top-2.5 rounded-full bg-accent px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-brand-deep">{tr("RECOMMENDED")}</span>
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand text-white">
-              <Printer className="h-7 w-7" />
+          <div style={slot(true)}>
+            <span
+              style={{ position: "absolute", top: -11, left: "50%", transform: "translateX(-50%)", whiteSpace: "nowrap", borderRadius: 999, background: "var(--color-accent)", color: "var(--color-brand-deep)", padding: "3px 9px", fontSize: 10, fontWeight: 800, letterSpacing: ".04em" }}
+            >
+              {tr("RECOMMENDED")}
+            </span>
+            <span style={iconBox("var(--color-brand)", "#fff")}>
+              <Printer style={{ width: 28, height: 28 }} aria-hidden />
             </span>
             <p className="mt-2 text-base font-extrabold text-ink">{tr("Connect printer")}</p>
-            <p className="mt-1 min-h-[2.6em] text-xs leading-snug text-muted">{tr("Print bills & tokens on a Bluetooth printer.")}</p>
-            <ul className="mt-2 w-full space-y-1 text-left text-[11.5px] font-bold text-success">
-              <li className="flex gap-1"><Check className="h-3.5 w-3.5 shrink-0" />{tr("58 mm / 80 mm printers")}</li>
-              <li className="flex gap-1"><Check className="h-3.5 w-3.5 shrink-0" />{tr("Connect once, prints every time")}</li>
+            <p className="mt-1 text-xs text-muted" style={{ lineHeight: 1.35, minHeight: "2.7em" }}>{tr("Print bills & tokens on a Bluetooth printer.")}</p>
+            <ul style={list}>
+              <li style={li}>{tick}{tr("58 mm / 80 mm printers")}</li>
+              <li style={li}>{tick}{tr("Connect once, prints every time")}</li>
             </ul>
+            <div style={{ flex: 1 }} />
             <button
               type="button"
               disabled={!!busy}
               onClick={() => void choose("always", "print")}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-brand text-sm font-extrabold text-white disabled:opacity-60"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl text-sm font-extrabold text-white disabled:opacity-60"
+              style={{ minHeight: 44, background: "var(--color-brand)" }}
             >
               {busy === "print" && <Loader2 className="h-4 w-4 animate-spin" />}
               {tr("Connect")}

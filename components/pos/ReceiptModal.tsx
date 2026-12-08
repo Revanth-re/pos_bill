@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Printer, X, WifiOff, Eye, EyeOff, Bluetooth, BluetoothOff, BluetoothSearching, Loader2, RefreshCw } from "lucide-react";
+import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
+import { CheckCircle2, Printer, X, MessageCircle, WifiOff, Eye, EyeOff, Bluetooth, BluetoothOff, BluetoothSearching, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { getPrinterAdapter } from "@/lib/printing/getPrinterAdapter";
 import {
@@ -38,6 +39,7 @@ export function ReceiptModal({
   offline: boolean;
 }) {
   const tr = useTr();
+  const [shareOpen, setShareOpen] = useState(false);
   const [status, setStatus] = useState<PrinterStatus>("connecting");
   const [printerName, setPrinterName] = useState<string | null>(null);
   const [paper, setPaper] = useState<Paper>(() => {
@@ -305,6 +307,17 @@ export function ReceiptModal({
         {error && (
           <p className="mx-4 mb-3 rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>
         )}
+
+        <div className="px-4 mb-2">
+          <button
+            onClick={() => { setStay(true); setShareOpen(true); }}
+            className="w-full font-bold text-white active:scale-[0.98]"
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, borderRadius: 12, background: "#1DA851" }}
+          >
+            <MessageCircle className="h-5 w-5" /> {tr("Send on WhatsApp")}
+          </button>
+        </div>
+        {shareOpen && <ShareBillSheet receipt={receipt} onClose={() => setShareOpen(false)} />}
 
         <div className="grid grid-cols-1 gap-2 px-4 min-[380px]:grid-cols-2">
           {connected && job !== "printing" && (

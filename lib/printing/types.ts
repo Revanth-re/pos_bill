@@ -38,6 +38,10 @@ export interface ReceiptData {
   igstTotal: number;
   grandTotal: number;
   payments: { method: string; amount: number }[];
+  /** Saved bill id (online bills) — used for the WhatsApp bill link / PDF. */
+  invoiceId?: string;
+  /** Customer's mobile (if a customer was picked) — pre-fills WhatsApp. */
+  customerPhone?: string;
 }
 
 export interface ReceiptPrinter {

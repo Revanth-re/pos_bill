@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Search, X, Printer, Download, Ban, RotateCcw, ChevronLeft, ChevronRight, ReceiptText, History } from "lucide-react";
+import { Search, X, Printer, Download, Ban, RotateCcw, ChevronLeft, ChevronRight, ReceiptText, History, MessageCircle } from "lucide-react";
+import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatINR, cn } from "@/lib/utils";
@@ -35,6 +36,7 @@ interface BillDetail {
   cashier: string;
   orderType: "DINE_IN" | "TAKEAWAY";
   customerName: string | null;
+  customerPhone?: string | null;
   business: { name: string; address: string | null; gstin: string | null };
   items: { name: string; localName?: string | null; qty: number; unitPrice: number; total: number }[];
   subtotal: number;
@@ -323,6 +325,8 @@ function toReceipt(b: BillDetail): ReceiptData {
     igstTotal: b.igstTotal,
     grandTotal: b.grandTotal,
     payments: b.payments,
+    invoiceId: b.id,
+    customerPhone: b.customerPhone ?? undefined,
   };
 }
 
@@ -334,6 +338,7 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const load = useCallback(() => {
     fetch(`/api/bills/${id}`)
@@ -536,6 +541,13 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
 
         {bill && !mode && (
           <div className="grid grid-cols-2 gap-2 border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <button
+              onClick={() => setShareOpen(true)}
+              className="col-span-2 font-bold text-white"
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, borderRadius: 12, background: "#1DA851" }}
+            >
+              <MessageCircle className="h-5 w-5" /> {tr("Send on WhatsApp")}
+            </button>
             <Button onClick={reprint}><Printer className="h-4 w-4" /> {tr("Reprint")}</Button>
             <Button variant="secondary" onClick={download}><Download className="h-4 w-4" /> PDF</Button>
             {canVoid && !voided && (
@@ -552,6 +564,7 @@ function BillSheet({ id, canVoid, onClose, onChanged }: { id: string; canVoid: b
             )}
           </div>
         )}
+        {shareOpen && bill && <ShareBillSheet receipt={toReceipt(bill)} onClose={() => setShareOpen(false)} />}
       </div>
     </div>
   );

@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { getTokenNumber } from "@/lib/billing/token";
 import { renderInvoicePdf } from "@/lib/pdf/invoicePdf";
+import { loadBill, pdfFileName } from "@/lib/billing/billForShare";
 import { checkFeatureAccess, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 
 export const runtime = "nodejs";
@@ -14,42 +13,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const session = await requireSession();
     await checkFeatureAccess(session.businessId, "pdf_invoices");
     const { id } = await ctx.params;
-    const inv = await prisma.invoice.findFirst({
-      where: { id, businessId: session.businessId },
-      include: {
-        items: true,
-        payments: true,
-        staff: { include: { user: { select: { name: true } } } },
-        order: { include: { customer: { select: { name: true } } } },
-        business: { select: { name: true, address: true, city: true, phone: true, gstin: true } },
-      },
-    });
-    if (!inv || (!can(session.role, "sales.view.all") && inv.staffId !== session.staffId)) {
+    const found = await loadBill(id, session.businessId);
+    if (!found || (!can(session.role, "sales.view.all") && found.staffId !== session.staffId)) {
       return NextResponse.json({ error: "Bill not found." }, { status: 404 });
     }
-    const b = inv.business;
-    const pdf = await renderInvoicePdf({
-      invoiceNumber: inv.invoiceNumber,
-      tokenNumber: await getTokenNumber(session.businessId, inv.createdAt),
-      createdAt: inv.createdAt,
-      status: inv.status,
-      cashier: inv.staff.user.name,
-      orderType: inv.order.type,
-      customerName: inv.order.customer?.name ?? null,
-      business: { name: b.name, address: [b.address, b.city, b.phone].filter(Boolean).join(", ") || null, gstin: b.gstin },
-      items: inv.items.map((i) => ({ name: i.productName, qty: Number(i.quantity), unitPrice: Number(i.unitPrice), total: Number(i.lineTotal) })),
-      subtotal: Number(inv.subtotal),
-      discountTotal: Number(inv.discountTotal),
-      cgstTotal: Number(inv.cgstTotal),
-      sgstTotal: Number(inv.sgstTotal),
-      igstTotal: Number(inv.igstTotal),
-      grandTotal: Number(inv.grandTotal),
-      payments: inv.payments.map((p) => ({ method: p.method, amount: Number(p.amount) })),
-    });
+    const pdf = await renderInvoicePdf(found.bill);
     return new Response(Buffer.from(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${inv.invoiceNumber.replace(/[^A-Za-z0-9_-]/g, "_")}.pdf"`,
+        "Content-Disposition": `attachment; filename="${pdfFileName(found.bill.invoiceNumber)}"`,
         "Cache-Control": "private, no-store",
       },
     });

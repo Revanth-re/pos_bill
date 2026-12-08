@@ -14,7 +14,7 @@ async function loadInvoice(businessId: string, id: string) {
       items: { include: { product: { select: { trackInventory: true } } } },
       payments: true,
       staff: { include: { user: { select: { name: true } } } },
-      order: { include: { customer: { select: { id: true, name: true } } } },
+      order: { include: { customer: { select: { id: true, name: true, phone: true } } } },
       business: { select: { name: true, address: true, city: true, phone: true, gstin: true } },
     },
   });
@@ -50,6 +50,7 @@ export async function GET(_req: Request, ctx: Ctx) {
         cashier: inv.staff.user.name,
         orderType: inv.order.type,
         customerName: inv.order.customer?.name ?? null,
+        customerPhone: inv.order.customer?.phone ?? null,
         business: {
           name: b.name,
           address: [b.address, b.city, b.phone].filter(Boolean).join(", ") || null,

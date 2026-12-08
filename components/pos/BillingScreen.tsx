@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { PauseCircle, ChevronUp, Plus, ChevronLeft, Star } from "lucide-react";
+import { PauseCircle, ChevronUp, Plus, ChevronLeft, Star, CheckCircle2, MessageCircle, X } from "lucide-react";
+import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
 import { PosActionsProvider } from "./posActions";
 import { ItemSheet, SizePicker, OtherAmountSheet, type OtherItem } from "./QuickSheets";
 import { FirstBillChoice, firstChoiceDone } from "./FirstBillChoice";
@@ -39,6 +40,12 @@ import { useTr } from "@/lib/i18n/useTr";
 interface Props {
   businessName: string;
   cashierName: string;
+}
+
+/** Picked customer's mobile (for WhatsApp bills). */
+function customerPhoneFor(customerId: string | null | undefined): string | undefined {
+  if (!customerId) return undefined;
+  return useCatalogStore.getState().customers.find((c) => c.id === customerId)?.phone ?? undefined;
 }
 
 export function BillingScreen({ businessName, cashierName }: Props) {
@@ -92,6 +99,15 @@ export function BillingScreen({ businessName, cashierName }: Props) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
+  // "Save only" bills (no printer): a small bar with "Send on WhatsApp".
+  const [savedBar, setSavedBar] = useState<ReceiptData | null>(null);
+  const [shareBill, setShareBill] = useState<ReceiptData | null>(null);
+  const savedTimer = useRef<number | undefined>(undefined);
+  const showSaved = (data: ReceiptData) => {
+    window.clearTimeout(savedTimer.current);
+    setSavedBar(data);
+    savedTimer.current = window.setTimeout(() => setSavedBar(null), 9000);
+  };
   /** The shop's very first bill: ask once "Save only or Connect printer?" (bill is already saved). */
   const [firstChoice, setFirstChoice] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
   const isFirstBill = (inv: unknown) => Boolean((inv as { firstBill?: boolean } | undefined)?.firstBill) && !firstChoiceDone();
@@ -315,6 +331,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           igstTotal?: number;
           tokenNumber?: number;
           payments?: { method: string; amount: number }[];
+          id?: string;
         }
       | undefined;
     const local = offline?.totals ?? cartTotals(lines, useCartStore.getState().billDiscount);
@@ -342,6 +359,8 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       igstTotal: Number(inv?.igstTotal ?? local.igstTotal),
       grandTotal: Number(inv?.grandTotal ?? local.grandTotal),
       payments: (inv?.payments ?? offline?.payments ?? []).map((p) => ({ method: p.method, amount: Number(p.amount) })),
+      invoiceId: inv?.id,
+      customerPhone: customerPhoneFor(useCartStore.getState().customerId),
     };
   }
 
@@ -371,7 +390,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     }
     if (getCachedBillFormat().printMode === "never") {
       useCartStore.getState().clear();
-      toast.success(savedText(data));
+      showSaved(data);
       return;
     }
     setReceipt({ data, offline });
@@ -428,7 +447,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     }
     if (!print) {
       // Saved without printing — reprint any time from Bills.
-      toast.success(savedText(data));
+      showSaved(data);
       return;
     }
     setReceipt({ data, offline: result.offline });
@@ -639,7 +658,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           total={firstChoice.data.grandTotal}
           token={firstChoice.data.tokenNumber}
           onSaveOnly={() => {
-            toast.success(savedText(firstChoice.data));
+            showSaved(firstChoice.data);
             setFirstChoice(null);
           }}
           onConnect={() => {
@@ -656,6 +675,27 @@ export function BillingScreen({ businessName, cashierName }: Props) {
         receipt={receipt?.data ?? null}
         offline={receipt?.offline ?? false}
       />
+      {savedBar && (
+        <div
+          role="status"
+          className="toast-enter fixed z-[55] rounded-2xl bg-ink text-white shadow-lg"
+          style={{ left: 12, right: 12, top: "calc(env(safe-area-inset-top) + 12px)", maxWidth: 460, margin: "0 auto", display: "flex", alignItems: "center", gap: 10, padding: "8px 8px 8px 14px" }}
+        >
+          <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: "#4ADE80" }} />
+          <span className="text-sm font-semibold" style={{ flex: 1, minWidth: 0 }}>{savedText(savedBar)}</span>
+          <button
+            onClick={() => { window.clearTimeout(savedTimer.current); setShareBill(savedBar); setSavedBar(null); }}
+            className="font-bold text-white"
+            style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 40, padding: "0 12px", borderRadius: 10, background: "#1DA851", flexShrink: 0 }}
+          >
+            <MessageCircle className="h-4 w-4" /> {tr("WhatsApp")}
+          </button>
+          <button onClick={() => setSavedBar(null)} aria-label={tr("Close")} style={{ padding: 6, flexShrink: 0 }}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      {shareBill && <ShareBillSheet receipt={shareBill} onClose={() => setShareBill(null)} />}
     </div>
   );
 

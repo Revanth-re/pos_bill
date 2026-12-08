@@ -4,7 +4,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, X, Search, Pencil, Check } from "lucide-react";
+import { Plus, X, Search, Pencil, Check, FileSpreadsheet } from "lucide-react";
+import { ExcelImportSheet } from "@/components/products/ExcelImportSheet";
 import { Button } from "@/components/ui/Button";
 import { ImagePicker } from "@/components/dashboard/ImagePicker";
 import { ProductImage } from "@/components/ui/ProductImage";
@@ -65,6 +66,7 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
   const [stallFilter, setStallFilter] = useState("");
   const stallOf = (p: ProductRow) => (stallsOn ? stallsCfg.stalls.find((s) => s.id === (p.stallId ?? (p.categoryId ? stallsCfg.categoryStall[p.categoryId] : undefined))) ?? null : null);
   const [formOpen, setFormOpen] = useState(openNew);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
@@ -111,11 +113,18 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
           <p className="text-sm text-muted">{tr("{n} products", { n: products.length })}</p>
         </div>
         {canEdit && (
-          <Button onClick={() => setFormOpen(true)}>
-            <span className="inline-flex items-center gap-1.5">
-              <Plus className="h-4 w-4" /> {tr("Add Product")}
-            </span>
-          </Button>
+          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+            <Button variant="secondary" onClick={() => setImportOpen(true)} aria-label={tr("Upload from Excel")}>
+              <span className="inline-flex items-center gap-1.5">
+                <FileSpreadsheet className="h-4 w-4" /> <span className="hidden sm:inline">{tr("Upload from Excel")}</span><span className="sm:hidden">{tr("Excel")}</span>
+              </span>
+            </Button>
+            <Button onClick={() => setFormOpen(true)}>
+              <span className="inline-flex items-center gap-1.5">
+                <Plus className="h-4 w-4" /> {tr("Add Product")}
+              </span>
+            </Button>
+          </div>
         )}
       </div>
 
@@ -161,7 +170,14 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-8 text-center shadow-sm">
           <p className="text-base text-muted mb-3">{tr("No products yet")}</p>
-          {canEdit && <Button onClick={() => setFormOpen(true)}>{tr("Add Product")}</Button>}
+          {canEdit && (
+            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+              <Button onClick={() => setFormOpen(true)}>{tr("Add Product")}</Button>
+              <Button variant="secondary" onClick={() => setImportOpen(true)}>
+                <span className="inline-flex items-center gap-1.5"><FileSpreadsheet className="h-4 w-4" /> {tr("Upload from Excel")}</span>
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -257,6 +273,7 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
         </>
       )}
 
+      {importOpen && <ExcelImportSheet onClose={() => setImportOpen(false)} existingNames={products.map((p) => p.name)} />}
       {formOpen && (
         <AddProductSheet
           categories={categories}
