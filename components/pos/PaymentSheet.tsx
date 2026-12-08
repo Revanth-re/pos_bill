@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Banknote, Smartphone, CreditCard, HandCoins, User, PauseCircle } from "lucide-react";
 import { useCartStore, cartItemsPayload } from "@/stores/cartStore";
 import { cartTotals } from "@/lib/billing/clientTotals";
@@ -60,6 +60,9 @@ export function PaymentSheet({
   const [splits, setSplits] = useState<{ method: Method; amount: string }[]>([
     { method: "CASH", amount: estimatedTotal.toFixed(2) },
   ]);
+  // One method = whole bill on it (no amounts to type, no red "Remaining").
+  // "Split payment" turns on several methods with amounts.
+  const [splitMode, setSplitMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
@@ -71,13 +74,41 @@ export function PaymentSheet({
   );
   const remaining = Math.round((estimatedTotal - totalEntered) * 100) / 100;
 
+  // Fresh start each time the sheet opens: Cash, full amount, no split.
+  useEffect(() => {
+    if (!open) return;
+    setSplitMode(false);
+    setError(null);
+    setSplits([{ method: "CASH", amount: estimatedTotal.toFixed(2) }]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  // Single method always carries the whole (latest) total.
+  useEffect(() => {
+    if (!splitMode) setSplits((s) => (s.length === 1 ? [{ method: s[0].method, amount: estimatedTotal.toFixed(2) }] : s));
+  }, [estimatedTotal, splitMode]);
+
   if (!open) return null;
 
   function setMethodAmount(index: number, amount: string) {
-    setSplits((s) => s.map((row, i) => (i === index ? { ...row, amount } : row)));
+    setSplits((s) => {
+      const next = s.map((row, i) => (i === index ? { ...row, amount } : row));
+      // Two methods: the other one fills the rest automatically (₹90: Cash 50 → UPI 40).
+      if (next.length === 2) {
+        const other = 1 - index;
+        const rest = Math.max(0, Math.round((estimatedTotal - (parseFloat(amount) || 0)) * 100) / 100);
+        next[other] = { ...next[other], amount: rest.toFixed(2) };
+      }
+      return next;
+    });
   }
 
   function toggleMethod(method: Method) {
+    setError(null);
+    if (!splitMode) {
+      setSplits([{ method, amount: estimatedTotal.toFixed(2) }]);
+      if (method === "CREDIT" && !customerId) setCustomerPickerOpen(true);
+      return;
+    }
     setSplits((s) => {
       const exists = s.find((r) => r.method === method);
       if (exists) return s.filter((r) => r.method !== method);
@@ -94,7 +125,11 @@ export function PaymentSheet({
 
   async function handleSubmit() {
     if (submitLock.current) return; // 2nd/3rd tap on slow internet → ignored (only ONE bill)
-    if (Math.abs(remaining) > 0.01) {
+    if (splits.length === 0) {
+      setError(tr("Pick how the customer paid"));
+      return;
+    }
+    if (splitMode && Math.abs(remaining) > 0.01) {
       setError(tr(remaining > 0 ? "{amount} remaining — amounts must match the total." : "{amount} over — amounts must match the total.", { amount: `₹${Math.abs(remaining).toFixed(2)}` }));
       return;
     }
@@ -111,7 +146,9 @@ export function PaymentSheet({
       items: cartItemsPayload(lines),
       billDiscount,
       customerId,
-      payments: splits.map((s) => ({ method: s.method, amount: parseFloat(s.amount) || 0 })),
+      payments: splitMode
+        ? splits.map((s) => ({ method: s.method, amount: parseFloat(s.amount) || 0 }))
+        : [{ method: splits[0].method, amount: estimatedTotal }],
       heldBillId,
     };
 
@@ -127,7 +164,7 @@ export function PaymentSheet({
 
     clear();
     // Udhaari = every rupee actually paid is on credit (ignore ₹0 rows left over from switching methods).
-    const paid = splits.filter((s) => (parseFloat(s.amount) || 0) > 0);
+    const paid = splitMode ? splits.filter((s) => (parseFloat(s.amount) || 0) > 0) : [{ method: splits[0].method, amount: String(estimatedTotal) }];
     onSuccess({
       invoice: result.invoice,
       offline: result.offline,
@@ -202,11 +239,32 @@ export function PaymentSheet({
             })}
           </div>
 
-          {splits.length > 0 && (
+          {!splitMode ? (
+            <button
+              onClick={() => {
+                setSplitMode(true);
+                setError(null);
+              }}
+              className="w-full rounded-xl border border-dashed border-border text-sm font-semibold text-brand hover:border-brand"
+              style={{ minHeight: 44 }}
+            >
+              {tr("Split payment (e.g. part Cash, part UPI)")}
+            </button>
+          ) : (
             <div className="space-y-2">
-              <p className="text-sm font-bold text-ink-soft">
-                {splits.length > 1 ? tr("Split payment amounts") : tr("Amount")}
-              </p>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <p className="text-sm font-bold text-ink-soft">{tr("Split payment amounts")}</p>
+                <button
+                  onClick={() => {
+                    setSplitMode(false);
+                    setSplits((s) => [{ method: s[0]?.method ?? "CASH", amount: estimatedTotal.toFixed(2) }]);
+                    setError(null);
+                  }}
+                  className="text-sm font-semibold text-muted hover:text-ink"
+                >
+                  {tr("Cancel split")}
+                </button>
+              </div>
               {splits.map((row, i) => (
                 <div key={row.method} className="flex items-center justify-between gap-3">
                   <span className="w-32 text-sm font-semibold text-ink">
@@ -217,19 +275,22 @@ export function PaymentSheet({
                     inputMode="decimal"
                     value={row.amount}
                     onChange={(e) => setMethodAmount(i, e.target.value)}
-                    className="flex-1 border border-border px-3 py-3 text-right text-base tabular"
+                    className="flex-1 rounded-xl border border-border px-3 py-3 text-right text-base tabular"
                   />
                 </div>
               ))}
-              <div
-                className={cn(
-                  "flex items-center justify-between text-sm font-bold pt-1",
-                  Math.abs(remaining) < 0.01 ? "text-success" : "text-danger"
-                )}
-              >
-                <span>{Math.abs(remaining) < 0.01 ? tr("Fully paid") : remaining > 0 ? tr("Remaining") : tr("Over by")}</span>
-                <span className="tabular">{formatINR(Math.abs(remaining))}</span>
-              </div>
+              {splits.length > 1 && (
+                <div
+                  className={cn(
+                    "flex items-center justify-between text-sm font-bold pt-1",
+                    Math.abs(remaining) < 0.01 ? "text-success" : "text-danger"
+                  )}
+                >
+                  <span>{Math.abs(remaining) < 0.01 ? tr("Fully paid") : remaining > 0 ? tr("Remaining") : tr("Over by")}</span>
+                  <span className="tabular">{formatINR(Math.abs(remaining))}</span>
+                </div>
+              )}
+              {splits.length === 1 && <p className="text-xs text-muted">{tr("Tap one more method above to split.")}</p>}
             </div>
           )}
 
