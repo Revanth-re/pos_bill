@@ -14,9 +14,13 @@ export interface PosActions {
   pickSize: (group: string, members: CartProduct[]) => void;
   /** Stalls feature: which stall sells this item (null when stalls are off). */
   stallOf?: (product: CartProduct) => { id: string; name: string; color: string } | null;
+  /** Tile look chosen on the Billing screen. */
+  view?: "photo" | "compact";
+  /** Category colour strip for a tile. */
+  colorOf?: (product: CartProduct) => string | null;
 }
 
-const Ctx = createContext<PosActions>({ soldOut: new Set(), openItem: () => {}, pickSize: () => {} });
+const Ctx = createContext<PosActions>({ soldOut: new Set(), openItem: () => {}, pickSize: () => {}, view: "photo" });
 export const PosActionsProvider = Ctx.Provider;
 export const usePosActions = () => useContext(Ctx);
 

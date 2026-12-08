@@ -15,12 +15,19 @@ const ITEMS = [
   { href: "/more", labelKey: "nav.more", icon: MoreHorizontal },
 ];
 
+/** Light cream background for the bottom bar. */
+const NAV_BG = "#FBF5E6";
+
 export function BottomNav() {
   const pathname = usePathname();
   const t = useT();
 
   return (
-    <nav className="no-select md:hidden fixed bottom-0 left-0 right-0 z-30 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(6,72,76,0.06)]">
+    <nav
+      className="no-select md:hidden fixed bottom-0 left-0 right-0 z-30 flex border-t border-border shadow-[0_-4px_16px_rgba(6,72,76,0.06)]"
+      // Inline so it always builds: light cream background, and room for the phone's home bar (iPhone / gesture Android).
+      style={{ background: NAV_BG, paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
       {ITEMS.map(({ href, labelKey, icon: Icon, main }) => {
         const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
         if (main)
@@ -33,9 +40,11 @@ export function BottomNav() {
             >
               <span
                 className={cn(
-                  "absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg ring-4 ring-surface transition-transform duration-150 active:scale-95",
+                  "absolute -top-5 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white transition-transform duration-150 active:scale-95",
                   active && "bg-brand-dark"
                 )}
+                // Cream ring so the round button blends into the cream bar.
+                style={{ boxShadow: `0 0 0 4px ${NAV_BG}, 0 8px 16px rgba(6,72,76,0.18)` }}
               >
                 <Icon className="h-6 w-6" />
               </span>

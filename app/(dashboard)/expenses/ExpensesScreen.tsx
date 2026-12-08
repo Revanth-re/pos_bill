@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Fuel, Milk, Carrot, Droplet, ShoppingBasket, Users, House, Zap, Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { formatINR, cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
@@ -182,6 +182,18 @@ export function ExpensesScreen({
   );
 }
 
+/** One-tap expense types. `match` = existing category names it maps to; missing ones are created on save. */
+const QUICK = [
+  { key: "Gas", icon: Fuel, match: ["gas", "cylinder"] },
+  { key: "Milk", icon: Milk, match: ["milk", "dairy"] },
+  { key: "Vegetables", icon: Carrot, match: ["vegetables", "vegetable", "veggies"] },
+  { key: "Oil", icon: Droplet, match: ["oil"] },
+  { key: "Groceries", icon: ShoppingBasket, match: ["groceries", "grocery", "raw materials", "raw material"] },
+  { key: "Salary", icon: Users, match: ["salary", "salaries", "wages"] },
+  { key: "Rent", icon: House, match: ["rent"] },
+  { key: "Current bill", icon: Zap, match: ["electricity", "current bill", "power"] },
+] as const;
+
 function AddExpenseSheet({
   categories,
   stalls,
@@ -199,23 +211,51 @@ function AddExpenseSheet({
   const [stallId, setStallId] = useState(defaultStall);
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [quick, setQuick] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const {
     register,
     control,
     handleSubmit,
+    setValue,
+    setFocus,
     formState: { errors },
   } = useForm<ExpenseFormInput, unknown, ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
     defaultValues: { paymentMethod: "CASH" },
   });
 
+  const findCat = (q: (typeof QUICK)[number]) => categories.find((c) => (q.match as readonly string[]).includes(c.name.trim().toLowerCase()));
+  function pickQuick(q: (typeof QUICK)[number]) {
+    setQuick(q.key);
+    setShowAll(false);
+    // Existing category id, or a placeholder that is created on save.
+    setValue("categoryId", findCat(q)?.id ?? `new:${q.key}`, { shouldValidate: true });
+    setTimeout(() => setFocus("amount"), 0);
+  }
+
   async function onSubmit(values: ExpenseFormValues) {
     setSubmitting(true);
     setServerError(null);
+    let categoryId = values.categoryId;
+    if (categoryId.startsWith("new:")) {
+      const made = await fetch("/api/expenses/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: categoryId.slice(4) }),
+      }).catch(() => null);
+      const mb = made?.ok ? await made.json().catch(() => null) : null;
+      if (!mb?.category?.id) {
+        setSubmitting(false);
+        setServerError(tr("Unable to save the expense."));
+        return;
+      }
+      categoryId = mb.category.id;
+    }
     const res = await fetch("/api/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...values, stallId: stallId || null }),
+      body: JSON.stringify({ ...values, categoryId, stallId: stallId || null }),
     });
     setSubmitting(false);
     if (!res.ok) {
@@ -248,22 +288,50 @@ function AddExpenseSheet({
         </div>
         <form onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto p-4 space-y-4">
           <div>
-            <label className="field-label">{tr("Amount (₹)")}</label>
-            <input type="number" step="0.01" {...register("amount")} className="field" placeholder="0" />
-            {errors.amount && <p className="mt-1 text-sm text-danger">{tr(errors.amount.message ?? "")}</p>}
+            <label className="field-label">{tr("What did you pay for?")}</label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+              {[...QUICK, { key: "__more", icon: Ellipsis, match: [] as string[] }].map((q) => {
+                const more = q.key === "__more";
+                const on = more ? showAll : quick === q.key;
+                const Icon = q.icon;
+                return (
+                  <button
+                    key={q.key}
+                    type="button"
+                    onClick={() => {
+                      if (more) {
+                        setShowAll(true);
+                        setQuick(null);
+                        setValue("categoryId", "", { shouldValidate: false });
+                      } else pickQuick(q as (typeof QUICK)[number]);
+                    }}
+                    aria-pressed={on}
+                    className={cn("rounded-xl border-2 font-bold", on ? "border-brand bg-brand-soft text-brand-dark" : "border-border bg-surface text-ink-soft")}
+                    style={{ minHeight: 68, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 5, fontSize: 13, padding: "8px 4px" }}
+                  >
+                    <Icon style={{ width: 22, height: 22 }} />
+                    {more ? tr("Other") : tr(q.key)}
+                  </button>
+                );
+              })}
+            </div>
+            {showAll && (
+              <select {...register("categoryId")} className="field mt-2" autoFocus>
+                <option value="">{tr("Choose a category")}</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {errors.categoryId && <p className="mt-1 text-sm text-danger">{tr("Pick what you paid for")}</p>}
           </div>
 
           <div>
-            <label className="field-label">{tr("Category")}</label>
-            <select {...register("categoryId")} className="field">
-              <option value="">{tr("Choose a category")}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {errors.categoryId && <p className="mt-1 text-sm text-danger">{tr(errors.categoryId.message ?? "")}</p>}
+            <label className="field-label">{tr("Amount (₹)")}</label>
+            <input type="number" inputMode="decimal" step="0.01" {...register("amount")} className="field" placeholder="0" style={{ fontSize: 24, fontWeight: 800 }} />
+            {errors.amount && <p className="mt-1 text-sm text-danger">{tr(errors.amount.message ?? "")}</p>}
           </div>
 
           {stalls.length > 0 && (

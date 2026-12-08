@@ -170,3 +170,22 @@ export async function loadBillFormat(): Promise<BillFormat> {
     return getCachedBillFormat();
   }
 }
+
+/**
+ * A shop that picked "Save only" (no printer) and later connects a printer:
+ * switch back to printing every bill, for this phone right away and for the shop.
+ * Returns true when it switched (so the caller can tell the user).
+ */
+export function resumePrintingAfterConnect(): boolean {
+  const f = getCachedBillFormat();
+  if (f.printMode !== "never") return false;
+  const next: BillFormat = { ...f, printMode: "always" };
+  cacheBillFormat(next);
+  void fetch("/api/printers/format", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format: next }) }).catch(() => null);
+  try {
+    window.dispatchEvent(new CustomEvent("billo:printing-on"));
+  } catch {
+    /* ignore */
+  }
+  return true;
+}

@@ -174,7 +174,6 @@ export function ReceiptModal({
           </div>
         ) : null}
 
-        {receipt.payments.length > 0 && receipt.payments.every((p) => p.method === "CASH") && <ChangeHelper total={receipt.grandTotal} />}
 
         {offline && (
           <div className="mx-4 mb-3 flex items-center gap-2 rounded-xl border border-accent-dark/30 bg-accent-soft px-3 py-2 text-sm font-medium text-ink-soft">
@@ -373,34 +372,3 @@ function Notice({ icon, title, text, action }: { icon: React.ReactNode; title: s
   );
 }
 
-/** Cash bills: tap what the customer gave → shows the change to return. */
-function ChangeHelper({ total }: { total: number }) {
-  const tr = useTr();
-  const [gave, setGave] = useState<number | null>(null);
-  const notes = [10, 20, 50, 100, 200, 500, 2000];
-  const options = [...new Set(notes.map((n) => Math.ceil(total / n) * n).filter((v) => v > total))].sort((a, b) => a - b).slice(0, 4);
-  if (!options.length) return null;
-  return (
-    <div className="mx-4 mb-3 rounded-2xl border border-border bg-paper p-3">
-      <p className="text-xs font-semibold text-muted">{tr("Customer gave")}</p>
-      <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-        {options.map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => setGave(v)}
-            className={cn("min-h-11 rounded-xl border text-base font-extrabold tabular active:scale-95", gave === v ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink")}
-          >
-            ₹{v}
-          </button>
-        ))}
-      </div>
-      {gave !== null && (
-        <p className="mt-2 flex items-center justify-between rounded-xl bg-accent-soft px-3 py-2 font-extrabold text-brand-deep">
-          <span>{tr("Give back")}</span>
-          <span className="text-2xl tabular">{formatINR(gave - total)}</span>
-        </p>
-      )}
-    </div>
-  );
-}

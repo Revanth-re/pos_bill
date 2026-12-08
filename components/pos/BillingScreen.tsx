@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { PauseCircle, ChevronUp, Plus, ChevronLeft, Star, CheckCircle2, MessageCircle, X } from "lucide-react";
+import { PauseCircle, ChevronUp, Plus, ChevronLeft, Star, CheckCircle2, MessageCircle, X, Image as ImageIcon, LayoutGrid, Printer } from "lucide-react";
+import { PrinterNudgeButton } from "@/components/printing/ConnectPrinterPrompt";
+import { loadPosView, savePosView, type PosView } from "@/lib/pos/tileLook";
 import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
 import { PosActionsProvider } from "./posActions";
 import { ItemSheet, SizePicker, OtherAmountSheet, type OtherItem } from "./QuickSheets";
@@ -64,6 +66,22 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     () => (stallsOn ? [...stallsCfg.stalls.map((s) => ({ id: "stall:" + s.id, name: s.name, color: s.color })), ...categories] : categories),
     [stallsOn, stallsCfg, categories]
   );
+  // Photo view (pictures, 6 per screen) or compact view (12 per screen); saved on this device.
+  const [posView, setPosView] = useState<PosView>("photo");
+  useEffect(() => {
+    const t = window.setTimeout(() => setPosView(loadPosView()), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  // "Save only" shop just connected a printer → tell them bills print again.
+  useEffect(() => {
+    const on = () => toast.success(tr("Printer connected. Bills will print automatically now."));
+    window.addEventListener("billo:printing-on", on);
+    return () => window.removeEventListener("billo:printing-on", on);
+  }, [tr]);
+  const changeView = (v: PosView) => {
+    setPosView(v);
+    savePosView(v);
+  };
   const loadingProducts = useCatalogStore((s) => s.loadingProducts);
   const ensurePosCatalog = useCatalogStore((s) => s.ensurePosCatalog);
   const seedPosCatalog = useCatalogStore((s) => s.seedPosCatalog);
@@ -137,8 +155,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       openItem: (p: CartProduct) => setItemSheet(p),
       pickSize: (group: string, members: CartProduct[]) => setSizeSheet({ group, members }),
       stallOf: (p: CartProduct) => (stallsOn ? stallsCfg.stalls.find((s) => s.id === stallIdOf(p)) ?? null : null),
+      view: posView,
     }),
-    [soldOutSet, stallsOn, stallsCfg, stallIdOf]
+    [soldOutSet, stallsOn, stallsCfg, stallIdOf, posView]
   );
   async function addOther({ amount, name, stallId }: OtherItem) {
     setOtherBusy(true);
@@ -467,6 +486,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           <ProductSearch onSearch={handleSearch} onBarcodeEnter={handleBarcodeEnter} />
         </div>
         <ConnectionStatus />
+        <PrinterNudgeButton />
         {lines.length > 0 ? (
           // Cart has items → one tap parks this bill.
           <button
@@ -504,9 +524,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
         </button>
       </div>
 
-      <div className={`flex flex-1 overflow-hidden ${lines.length > 0 ? "pb-20 md:pb-0" : ""}`}>
+      <div className={`flex flex-1 overflow-hidden ${lines.length > 0 ? "pb-24 md:pb-0" : ""}`}>
         {/* --pos-chrome = everything above/below the tiles on a phone, so exactly 3 rows (6 items) fit */}
-        <div className="flex-1 overflow-y-auto px-3 pb-3 lg:px-4 lg:pb-4" style={{ ["--pos-chrome" as string]: lines.length > 0 ? "24rem" : "19rem" }}>
+        <div className="flex-1 overflow-y-auto px-3 pb-3 lg:px-4 lg:pb-4" style={{ ["--pos-chrome" as string]: lines.length > 0 ? "25.5rem" : "19rem" }}>
           <div className="sticky top-0 z-10 -mx-3 mb-3 bg-paper/95 px-3 pt-3 pb-1 backdrop-blur lg:-mx-4 lg:px-4">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
@@ -517,6 +537,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
                   showTop={topProducts.length > 0}
                 />
               </div>
+              {products.length > 0 && <ViewSwitch view={posView} onChange={changeView} />}
             </div>
           </div>
           {showBootSpinner ? (
@@ -575,7 +596,11 @@ export function BillingScreen({ businessName, cashierName }: Props) {
 
       {/* Floating cart bar — above the bottom nav, under the thumb: cart summary + one-tap Cash / UPI */}
       {lines.length > 0 && (
-        <div className="no-select toast-enter md:hidden fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex items-stretch gap-1.5 rounded-2xl bg-brand-dark p-1.5 text-white shadow-lg">
+        <div
+          className="no-select toast-enter md:hidden fixed left-3 right-3 z-40 flex items-stretch gap-1.5 rounded-2xl bg-brand-dark p-1.5 text-white shadow-lg"
+          // Sits above the round Billing button (which rises 24px over the bar), so they never touch.
+          style={{ bottom: "calc(5.4rem + env(safe-area-inset-bottom))" }}
+        >
           <button
             onClick={() => setCartOpenMobile(true)}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left active:bg-white/5"
@@ -694,6 +719,15 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: "#4ADE80" }} />
           <span className="text-sm font-semibold" style={{ flex: 1, minWidth: 0 }}>{savedText(savedBar)}</span>
           <button
+            onClick={() => { window.clearTimeout(savedTimer.current); setReceipt({ data: savedBar, offline: !savedBar.invoiceId }); setSavedBar(null); }}
+            aria-label={tr("Print this bill")}
+            title={tr("Print this bill")}
+            className="font-bold text-white"
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 40, minWidth: 40, borderRadius: 10, background: "rgba(255,255,255,.14)", flexShrink: 0 }}
+          >
+            <Printer className="h-4 w-4" />
+          </button>
+          <button
             onClick={() => { window.clearTimeout(savedTimer.current); setShareBill(savedBar); setSavedBar(null); }}
             className="font-bold text-white"
             style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 40, padding: "0 12px", borderRadius: 10, background: "#1DA851", flexShrink: 0 }}
@@ -767,3 +801,29 @@ export function BillingScreen({ businessName, cashierName }: Props) {
 
 }
 
+
+/** Photo view ↔ compact view (two small icon buttons next to the category tabs). */
+function ViewSwitch({ view, onChange }: { view: PosView; onChange: (v: PosView) => void }) {
+  const tr = useTr();
+  const btn = (v: PosView, label: string, Icon: typeof ImageIcon) => {
+    const on = view === v;
+    return (
+      <button
+        type="button"
+        onClick={() => onChange(v)}
+        aria-label={label}
+        aria-pressed={on}
+        title={label}
+        style={{ width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: on ? "var(--color-brand)" : "var(--color-surface)", color: on ? "#fff" : "var(--color-ink-soft)" }}
+      >
+        <Icon style={{ width: 18, height: 18 }} />
+      </button>
+    );
+  };
+  return (
+    <div className="border border-border shadow-sm" style={{ display: "flex", borderRadius: 12, overflow: "hidden", flexShrink: 0 }} role="group" aria-label={tr("Tile view")}>
+      {btn("photo", tr("Photo view"), ImageIcon)}
+      {btn("compact", tr("Compact view"), LayoutGrid)}
+    </div>
+  );
+}

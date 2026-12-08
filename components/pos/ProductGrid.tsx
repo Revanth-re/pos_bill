@@ -1,19 +1,15 @@
 "use client";
 
-import { ProductImage } from "@/components/ui/ProductImage";
-import { formatINR, cn } from "@/lib/utils";
+import { formatINR } from "@/lib/utils";
 import { useCartStore, type CartProduct } from "@/stores/cartStore";
-import { TileStepper } from "./TileStepper";
 import { useTr } from "@/lib/i18n/useTr";
-import { groupBySize, useLongPress, usePosActions } from "./posActions";
-
-const TILE =
-  "no-select relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm transition-all duration-150 touch-target " +
-  // Phone: fixed height so exactly 3 rows (6 items) fit on screen; photo shrinks to make room.
-  "max-md:h-[clamp(108px,calc((100dvh-var(--pos-chrome,23rem))/3),190px)] hover:border-brand/50 hover:shadow-md active:scale-[0.98]";
+import { groupBySize, usePosActions } from "./posActions";
+import { PosTile } from "./PosTile";
+import { tileImage, shortINR } from "@/lib/pos/tileLook";
 
 export function ProductGrid({ products }: { products: CartProduct[] }) {
   const tr = useTr();
+  const { view } = usePosActions();
 
   if (products.length === 0) {
     return (
@@ -25,7 +21,13 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 min-[480px]:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-3">
+    <div
+      className={
+        view === "compact"
+          ? "grid grid-cols-3 gap-2 min-[560px]:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+          : "grid grid-cols-2 gap-2.5 min-[480px]:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-3"
+      }
+    >
       {groupBySize(products).map((e) =>
         e.kind === "one" ? <ProductTile key={e.product.id} product={e.product} /> : <SizeGroupTile key={"g:" + e.group} group={e.group} members={e.members} />
       )}
@@ -33,45 +35,28 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
   );
 }
 
-/** Tap = add one. Long-press = type quantity / sold out. Sold-out tiles are greyed and can't be added. */
-function ProductTile({ product }: { product: CartProduct }) {
-  const tr = useTr();
+/** Tap = add one. ⋮ or long-press = type quantity / sold out. Sold-out tiles are greyed and can't be added. */
+export function ProductTile({ product, big }: { product: CartProduct; big?: boolean }) {
   const addProduct = useCartStore((s) => s.addProduct);
+  const decrementLine = useCartStore((s) => s.decrementLine);
   const inCartQty = useCartStore((s) => s.lines.find((l) => l.product.id === product.id)?.quantity ?? 0);
-  const { soldOut, openItem, stallOf } = usePosActions();
+  const { soldOut, openItem, stallOf, colorOf } = usePosActions();
   const out = soldOut.has(product.id);
-  const stall = stallOf?.(product) ?? null;
-  const press = useLongPress(() => (out ? openItem(product) : addProduct(product)), () => openItem(product));
-
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label={out ? tr("{name} — sold out", { name: product.name }) : tr("Add {name}", { name: product.name })}
-      {...press}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          if (!out) addProduct(product);
-        }
-      }}
-      className={cn(TILE, inCartQty > 0 && "border-brand ring-2 ring-brand", out && "opacity-55 grayscale")}
-    >
-      <ProductImage
-        src={product.imageUrl}
-        width={200}
-        height={96}
-        sizes="(max-width: 640px) 50vw, 200px"
-        className="aspect-[16/10] h-auto w-full border-b border-border object-cover max-md:aspect-auto max-md:min-h-0 max-md:flex-1"
-      />
-      {out && <SoldOutBadge />}
-      {stall && <StallTag stall={stall} />}
-      <div className="flex w-full shrink-0 flex-col p-2.5 sm:p-3 md:flex-1">
-        <span className="text-sm font-bold text-ink line-clamp-2 min-h-[2.5em] max-md:line-clamp-1 max-md:min-h-0">{product.name}</span>
-        {inCartQty > 0 && <TileStepper productId={product.id} qty={inCartQty} />}
-        <span className="mt-auto pt-1 text-base font-extrabold text-brand tabular">{formatINR(product.sellingPrice)}</span>
-      </div>
-    </div>
+    <PosTile
+      title={product.name}
+      alias={product.alias}
+      price={shortINR(formatINR(product.sellingPrice))}
+      image={tileImage(product.name, product.imageUrl)}
+      color={colorOf?.(product) ?? null}
+      qty={inCartQty}
+      out={out}
+      stall={stallOf?.(product) ?? null}
+      big={big}
+      onTap={() => (out ? openItem(product) : addProduct(product))}
+      onMenu={() => openItem(product)}
+      onMinus={() => decrementLine(product.id)}
+    />
   );
 }
 
@@ -79,34 +64,25 @@ function ProductTile({ product }: { product: CartProduct }) {
 function SizeGroupTile({ group, members }: { group: string; members: CartProduct[] }) {
   const tr = useTr();
   const inCartQty = useCartStore((s) => s.lines.filter((l) => members.some((m) => m.id === l.product.id)).reduce((a, l) => a + l.quantity, 0));
-  const { soldOut, pickSize, openItem, stallOf } = usePosActions();
-  const stall = stallOf?.(members[0]) ?? null;
+  const { soldOut, pickSize, openItem, stallOf, colorOf } = usePosActions();
   const allOut = members.every((m) => soldOut.has(m.id));
-  const press = useLongPress(() => pickSize(group, members), () => openItem(members[0]));
   const lo = members[0].sellingPrice;
   const hi = members[members.length - 1].sellingPrice;
-
+  const own = members.find((m) => m.imageUrl)?.imageUrl ?? null;
   return (
-    <div role="button" tabIndex={0} aria-label={tr("Choose size of {name}", { name: group })} {...press} className={cn(TILE, inCartQty > 0 && "border-brand ring-2 ring-brand", allOut && "opacity-55 grayscale")}>
-      <ProductImage
-        src={members.find((m) => m.imageUrl)?.imageUrl ?? null}
-        width={200}
-        height={96}
-        sizes="(max-width: 640px) 50vw, 200px"
-        className="aspect-[16/10] h-auto w-full border-b border-border object-cover max-md:aspect-auto max-md:min-h-0 max-md:flex-1"
-      />
-      {allOut && <SoldOutBadge />}
-      {stall && <StallTag stall={stall} />}
-      <span className="absolute right-1.5 top-1.5 rounded-full bg-brand px-2 py-0.5 text-[11px] font-extrabold text-white shadow">
-        {inCartQty > 0 ? tr("{n} in bill", { n: inCartQty }) : tr("{n} sizes", { n: members.length })}
-      </span>
-      <div className="flex w-full shrink-0 flex-col p-2.5 sm:p-3 md:flex-1">
-        <span className="text-sm font-bold text-ink line-clamp-2 min-h-[2.5em] max-md:line-clamp-1 max-md:min-h-0">{group}</span>
-        <span className="mt-auto pt-1 text-base font-extrabold text-brand tabular">
-          {lo === hi ? formatINR(lo) : `${formatINR(lo).replace(/\.00$/, "")} – ${formatINR(hi).replace(/\.00$/, "")}`}
-        </span>
-      </div>
-    </div>
+    <PosTile
+      title={group}
+      alias={members[0].alias?.replace(/\s*\([^)]*\)\s*$/, "") ?? null}
+      price={lo === hi ? shortINR(formatINR(lo)) : `${shortINR(formatINR(lo))} – ${shortINR(formatINR(hi))}`}
+      image={tileImage(group, own)}
+      color={colorOf?.(members[0]) ?? null}
+      qty={inCartQty}
+      out={allOut}
+      badge={tr("{n} sizes", { n: members.length })}
+      stall={stallOf?.(members[0]) ?? null}
+      onTap={() => pickSize(group, members)}
+      onMenu={() => openItem(members[0])}
+    />
   );
 }
 

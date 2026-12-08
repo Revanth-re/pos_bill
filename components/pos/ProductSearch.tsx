@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Search, ScanLine } from "lucide-react";
+import { Search } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 
 /**
@@ -9,8 +9,8 @@ import { useT } from "@/lib/i18n/LanguageProvider";
  * barcode digits very fast and then send Enter. We don't need special
  * driver code for that — a focused text input with debounced search plus
  * an Enter handler that fires an exact-match search covers it. Camera
- * scanning (getUserMedia + a barcode-detection lib) is left as an
- * extension point behind the ScanLine button below.
+ * scanning (getUserMedia + a barcode-detection lib) is not included; the
+ * camera button was removed to keep the search bar small.
  */
 export function ProductSearch({
   onSearch,
@@ -55,13 +55,6 @@ export function ProductSearch({
         placeholder={t("pos.search")}
         className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted"
       />
-      <button
-        type="button"
-        title="Camera barcode scan (connect a scanner integration)"
-        className="shrink-0 rounded-lg p-1.5 text-muted hover:bg-paper"
-      >
-        <ScanLine className="h-4 w-4" />
-      </button>
     </div>
   );
 }

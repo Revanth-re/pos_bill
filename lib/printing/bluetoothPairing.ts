@@ -1,5 +1,7 @@
 "use client";
 
+import { resumePrintingAfterConnect } from "./billFormat";
+
 /**
  * Bluetooth thermal-printer connection manager (Web Bluetooth / BLE).
  *
@@ -225,6 +227,8 @@ export async function choosePrinter(showAll = false): Promise<PairedBluetoothDev
   try {
     const d = await n.bluetooth.requestDevice(opts);
     await connectTo(d);
+    // Was on "Save only"? A printer is here now, so bills print again.
+    resumePrintingAfterConnect();
     return getSavedPrinter()!;
   } catch (e) {
     await refreshPrinterStatus();

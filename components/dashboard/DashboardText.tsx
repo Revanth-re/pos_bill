@@ -4,6 +4,7 @@ import Link from "next/link";
 import { TrendingDown, TrendingUp, IndianRupee, CalendarDays } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/utils";
+import { ConnectPrinterCard } from "@/components/printing/ConnectPrinterPrompt";
 
 interface Insight {
   icon: "down" | "up" | "money" | "calendar";
@@ -95,6 +96,8 @@ export function DashboardText({
           ))}
         </ul>
       )}
+
+      <ConnectPrinterCard />
 
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3">
         {todayExpenses && <Kpi label="Today's expenses" value={todayExpenses} />}
