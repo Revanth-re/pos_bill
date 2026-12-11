@@ -10,7 +10,7 @@ import { getShellBusiness } from "@/lib/data/business";
 
 const ITEMS: { href: string; label: string; icon: typeof Users; permission?: Permission }[] = [
   { href: "/subscription", label: "My plan (Subscription)", icon: Crown, permission: "settings.manage" },
-  { href: "/kitchen", label: "Kitchen display (chef screen)", icon: ChefHat },
+  { href: "/kitchen", label: "Kitchen — ready orders", icon: ChefHat },
   { href: "/profile", label: "Profile", icon: User },
   { href: "/outlets", label: "Outlets (all your shops)", icon: Store },
   { href: "/udhaari", label: "Udhaari (credit khata)", icon: HandCoins, permission: "customers.view" },

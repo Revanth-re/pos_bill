@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { PauseCircle, ChevronUp, Plus, ChevronLeft, Star, CheckCircle2, MessageCircle, X, Image as ImageIcon, LayoutGrid, Printer } from "lucide-react";
+import { ChefHat, PauseCircle, ChevronUp, Plus, ChevronLeft, Star, CheckCircle2, MessageCircle, X, Image as ImageIcon, LayoutGrid, Printer } from "lucide-react";
 import { PrinterNudgeButton } from "@/components/printing/ConnectPrinterPrompt";
 import { loadPosView, savePosView, type PosView } from "@/lib/pos/tileLook";
 import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
@@ -20,6 +20,7 @@ import { ProductSearch } from "./ProductSearch";
 import { CartPanel } from "./CartPanel";
 import { PaymentSheet } from "./PaymentSheet";
 import { HeldBillsSheet } from "./HeldBillsSheet";
+import { TableSheet } from "./TableSheet";
 import { ReceiptModal } from "./ReceiptModal";
 import { ConnectionStatus } from "./ConnectionStatus";
 import { useCartStore, cartItemsPayload, type CartProduct } from "@/stores/cartStore";
@@ -42,6 +43,8 @@ import { useTr } from "@/lib/i18n/useTr";
 interface Props {
   businessName: string;
   cashierName: string;
+  /** Kitchen screen on → "Send to Kitchen" (eat first, pay later). Off → billing exactly as before. */
+  kitchenEnabled?: boolean;
 }
 
 /** Picked customer's mobile (for WhatsApp bills). */
@@ -50,7 +53,7 @@ function customerPhoneFor(customerId: string | null | undefined): string | undef
   return useCatalogStore.getState().customers.find((c) => c.id === customerId)?.phone ?? undefined;
 }
 
-export function BillingScreen({ businessName, cashierName }: Props) {
+export function BillingScreen({ businessName, cashierName, kitchenEnabled = false }: Props) {
   const tr = useTr();
   const products = useCatalogStore((s) => s.products);
   const categories = useCatalogStore((s) => s.categories);
@@ -115,6 +118,9 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     refreshHeldCount();
   }, []);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
+  const [kitchenBusy, setKitchenBusy] = useState(false);
+  const kitchenLock = useRef(false);
   const [heldOpen, setHeldOpen] = useState(false);
   const [receipt, setReceipt] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
   // "Save only" bills (no printer): a small bar with "Send on WhatsApp".
@@ -359,7 +365,8 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     return {
       businessName,
       invoiceNumber: inv?.invoiceNumber ?? `OFF-${(offline?.clientId ?? "").slice(0, 6).toUpperCase() || "PENDING"}`,
-      tokenNumber: inv ? inv.tokenNumber : nextOfflineToken(),
+      // Table bill (eat first, pay later): served at the table, so no token on the bill.
+      tokenNumber: useCartStore.getState().table ? undefined : inv ? inv.tokenNumber : nextOfflineToken(),
       copyLabel: inv ? undefined : "OFFLINE",
       createdAt: new Date().toLocaleString("en-IN"),
       cashierName,
@@ -400,17 +407,20 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       void useCatalogStore.getState().ensureCustomers({ force: true });
       const credit = buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined);
       useCartStore.getState().clear();
+      refreshHeldCount(); // a paid held / open bill leaves the Held list
       showSaved(credit); // can still send this bill on WhatsApp
       return;
     }
     const data = buildReceiptData(invoice, offline ? { clientId, totals, payments } : undefined);
     if (!offline && isFirstBill(invoice)) {
       useCartStore.getState().clear();
+      refreshHeldCount(); // a paid held / open bill leaves the Held list
       setFirstChoice({ data, offline });
       return;
     }
     if (getCachedBillFormat().printMode === "never") {
       useCartStore.getState().clear();
+      refreshHeldCount(); // a paid held / open bill leaves the Held list
       showSaved(data);
       return;
     }
@@ -462,6 +472,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
     if (result.offline) toast.info(t("toast.savedOffline"));
     const data = buildReceiptData(result.invoice, result.offline ? { clientId: result.clientId, totals, payments } : undefined);
     useCartStore.getState().clear();
+    refreshHeldCount(); // a paid held / open bill leaves the Held list
     if (!result.offline && isFirstBill(result.invoice)) {
       setFirstChoice({ data, offline: false });
       return;
@@ -589,13 +600,15 @@ export function BillingScreen({ businessName, cashierName }: Props) {
               onSaveOnly={() => handleQuickPrint(false)}
               onCheckout={() => setPaymentOpen(true)}
               onHold={() => holdCurrentBill()}
-              printing={quickPrinting}
+              onKitchen={kitchenEnabled ? () => void sendToKitchen() : undefined}
+              printing={quickPrinting || kitchenBusy}
             />
         </div>
       </div>
 
       {/* Floating cart bar — above the bottom nav, under the thumb: cart summary + one-tap Cash / UPI */}
-      {lines.length > 0 && (
+      {/* Hidden while a sheet is open (sizes, item, table, held…) so it never sits on top of it. */}
+      {lines.length > 0 && !sizeSheet && !itemSheet && !otherOpen && !tableOpen && !heldOpen && !paymentOpen && !cartOpenMobile && (
         <div
           className="no-select toast-enter md:hidden fixed left-3 right-3 z-40 flex items-stretch gap-1.5 rounded-2xl bg-brand-dark p-1.5 text-white shadow-lg"
           // Sits above the round Billing button (which rises 24px over the bar), so they never touch.
@@ -608,7 +621,7 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           >
             <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-white/10 px-1.5 text-sm font-bold tabular">{itemCount}</span>
             <span className="min-w-0">
-              <span className="block text-lg font-extrabold leading-tight tabular text-accent">{formatINR(estimatedTotal)}</span>
+              <span className={`block font-extrabold leading-tight tabular text-accent ${kitchenEnabled ? "text-base" : "text-lg"}`}>{kitchenEnabled ? formatINR(estimatedTotal).replace(/\.00$/, "") : formatINR(estimatedTotal)}</span>
               {stallsOn && stallSplit.length > 1 ? (
                 <span className="block truncate text-[10.5px] leading-tight text-white/80">
                   {stallSplit.map((x) => `${x.name} ${formatINR(x.amount).replace(/\.00$/, "")}`).join(" · ")}
@@ -618,6 +631,19 @@ export function BillingScreen({ businessName, cashierName }: Props) {
               )}
             </span>
           </button>
+          {kitchenEnabled && (
+            <button
+              type="button"
+              onClick={() => void sendToKitchen()}
+              disabled={kitchenBusy || quickPrinting}
+              className="flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl text-sm font-extrabold active:scale-95 disabled:opacity-60"
+              style={{ width: 64, minHeight: 56, background: "var(--brand-soft)", color: "var(--brand-deep)" }}
+              aria-label={tr("Send to Kitchen")}
+            >
+              <ChefHat className="h-5 w-5" />
+              {tr("Kitchen")}
+            </button>
+          )}
           <PayButton method="CASH" busy={quickPrinting} onPay={(m) => handleQuickPrint(true, m)} />
           <PayButton method="UPI" busy={quickPrinting} onPay={(m) => handleQuickPrint(true, m)} />
         </div>
@@ -641,7 +667,8 @@ export function BillingScreen({ businessName, cashierName }: Props) {
               onSaveOnly={() => handleQuickPrint(false)}
               onCheckout={() => setPaymentOpen(true)}
               onHold={() => holdCurrentBill()}
-              printing={quickPrinting}
+              onKitchen={kitchenEnabled ? () => void sendToKitchen() : undefined}
+              printing={quickPrinting || kitchenBusy}
             />
           </div>
         </div>
@@ -680,6 +707,14 @@ export function BillingScreen({ businessName, cashierName }: Props) {
           void holdCurrentBill();
         }}
       />
+      {tableOpen && (
+        <TableSheet
+          busy={kitchenBusy}
+          onPick={(t) => void sendToKitchen(t)}
+          onOpenExisting={(id) => void addToOpenBill(id)}
+          onClose={() => setTableOpen(false)}
+        />
+      )}
       <HeldBillsSheet
         open={heldOpen}
         onClose={() => {
@@ -742,6 +777,78 @@ export function BillingScreen({ businessName, cashierName }: Props) {
       {shareBill && <ShareBillSheet receipt={shareBill} onClose={() => setShareBill(null)} />}
     </div>
   );
+
+  /**
+   * Send to Kitchen (eat first, pay later — only when the kitchen screen is on).
+   * New bill → pick a table, all items go to the kitchen, the bill waits in Held as an open bill.
+   * Open bill → only the items added since the last send go to the kitchen.
+   */
+  async function sendToKitchen(table?: string, override?: { heldBillId: string; items: ReturnType<typeof cartItemsPayload>; base?: Record<string, unknown> }) {
+    const st = useCartStore.getState();
+    if (st.lines.length === 0 || kitchenLock.current) return;
+    if (!override && !st.table && !table) {
+      setTableOpen(true);
+      return;
+    }
+    kitchenLock.current = true;
+    setKitchenBusy(true);
+    const payload = {
+      orderType: "DINE_IN" as const,
+      billDiscount: st.billDiscount ?? undefined,
+      customerId: st.customerId ?? undefined,
+      customerName: st.customerName ?? undefined,
+      customerPhone: st.customerPhone ?? undefined,
+      ...(override?.base ?? {}),
+      items: override?.items ?? cartItemsPayload(st.lines),
+      heldBillId: override?.heldBillId ?? st.heldBillId,
+      table: st.table ?? table,
+    };
+    try {
+      const res = await fetch("/api/kitchen/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
+      const d = await res?.json().catch(() => null);
+      if (!res?.ok) {
+        toast.error(d?.error ?? tr("Could not send to kitchen. Check internet and try again."));
+        return;
+      }
+      // Items were merged into another open bill → the bill they came from is not needed any more.
+      if (override && st.heldBillId && st.heldBillId !== override.heldBillId) {
+        void fetch(`/api/held-bills/${st.heldBillId}`, { method: "DELETE" }).catch(() => {});
+      }
+      const where = /^\d+$/.test(d.table) ? tr("Table {n}", { n: d.table }) : d.table;
+      useCartStore.getState().clear();
+      setTableOpen(false);
+      setCartOpenMobile(false);
+      if (d.sent > 0) toast.success(tr("Sent to kitchen · {table} · pay after eating (Held)", { table: where }));
+      else toast.info(tr("Saved · nothing new for the kitchen · {table}", { table: where }));
+      refreshHeldCount();
+    } finally {
+      kitchenLock.current = false;
+      setKitchenBusy(false);
+    }
+  }
+
+  /** Table already eating: add this cart to its open bill (same items are added up) and send the new items. */
+  async function addToOpenBill(id: string) {
+    const d = await fetch("/api/held-bills", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const bill = d?.heldBills?.find((b: { id: string }) => b.id === id);
+    if (!bill) {
+      toast.error(tr("Could not open that bill. Try again."));
+      return;
+    }
+    type Item = ReturnType<typeof cartItemsPayload>[number];
+    const merged: Item[] = (bill.cartJson.items as Item[]).map((i) => ({ ...i }));
+    for (const it of cartItemsPayload(useCartStore.getState().lines)) {
+      const same = !it.price && merged.find((m) => !m.price && m.productId === it.productId && !m.discount && !it.discount);
+      if (same) same.quantity += it.quantity;
+      else merged.push(it);
+    }
+    const c = bill.cartJson;
+    await sendToKitchen(undefined, {
+      heldBillId: id,
+      items: merged,
+      base: { billDiscount: c.billDiscount ?? undefined, customerId: c.customerId ?? undefined, customerName: c.customerName ?? undefined, customerPhone: c.customerPhone ?? undefined },
+    });
+  }
 
   /**
    * Hold = instant: the cart clears and "Bill held" shows at once, the save happens in the background.

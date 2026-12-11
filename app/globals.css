@@ -222,3 +222,7 @@ table { width: 100%; }
 @keyframes billo-shrink { from { width: 100%; } to { width: 0%; } }
 .billo-shrink { width: 100%; animation: billo-shrink 1.6s linear forwards; }
 
+
+/* Customer token screen: a just-ready token flashes a few times. */
+@keyframes billo-token-flash { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(134, 239, 172, 0); } 50% { transform: scale(1.05); box-shadow: 0 0 0 8px rgba(134, 239, 172, 0.45); } }
+.token-flash { animation: billo-token-flash 0.9s ease-in-out 5; }

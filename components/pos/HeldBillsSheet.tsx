@@ -3,7 +3,8 @@
 import { getCachedOpenItem } from "@/lib/pos/quickBill";
 
 import { useEffect, useState } from "react";
-import { X, Trash2, User, Clock } from "lucide-react";
+import { X, Trash2, User, Clock, ChefHat } from "lucide-react";
+import { toast } from "@/stores/toastStore";
 import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { useCartStore, type CartLine, type CartProduct } from "@/stores/cartStore";
@@ -20,6 +21,9 @@ interface HeldBillRow {
     customerId?: string | null;
     customerName?: string | null;
     customerPhone?: string | null;
+    /** Open bill: sent to the kitchen, customer pays after eating. */
+    kitchen?: boolean;
+    table?: string;
   };
   staff: { user: { name: string } };
 }
@@ -40,6 +44,7 @@ export function HeldBillsSheet({
   const [loading, setLoading] = useState(false);
   const loadHeldBill = useCartStore((s) => s.loadHeldBill);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -49,7 +54,10 @@ export function HeldBillsSheet({
       try {
         const res = await fetch("/api/held-bills");
         const d = await res.json();
-        if (!cancelled) setBills(d.heldBills ?? []);
+        if (!cancelled) {
+          setNow(Date.now());
+          setBills(d.heldBills ?? []);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -70,6 +78,7 @@ export function HeldBillsSheet({
     setConfirmId(null);
     const res = await fetch(`/api/held-bills/${id}`, { method: "DELETE" }).catch(() => null);
     if (res?.ok) setBills((b) => b.filter((row) => row.id !== id));
+    else { const msg = (await res?.json().catch(() => null))?.error; toast.error(msg ? tr(msg) : tr("Could not delete. Check internet and try again.")); }
   }
 
   function handleResume(bill: HeldBillRow) {
@@ -92,6 +101,7 @@ export function HeldBillsSheet({
       customerId: c.customerId ?? undefined,
       customerName: c.customerName ?? undefined,
       customerPhone: c.customerPhone ?? undefined,
+      table: c.kitchen ? c.table : undefined,
     });
     onClose();
   }
@@ -100,7 +110,7 @@ export function HeldBillsSheet({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
       <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[85dvh] flex flex-col toast-enter">
         <div className="flex items-center justify-between border-b border-border p-4">
-          <h2 className="text-lg font-bold text-ink">{tr("Held Bills")}</h2>
+          <h2 className="text-lg font-bold text-ink">{bills.some((b) => b.cartJson.kitchen) ? tr("Held & open bills") : tr("Held Bills")}</h2>
           <button onClick={onClose} className="touch-target rounded-full p-2 hover:bg-paper">
             <X className="h-5 w-5" />
           </button>
@@ -113,7 +123,7 @@ export function HeldBillsSheet({
             </div>
           )}
           <ul className="space-y-2">
-            {bills.map((bill) => {
+            {[...bills].sort((a, b) => Number(!!b.cartJson.kitchen) - Number(!!a.cartJson.kitchen)).map((bill) => {
               const total = bill.cartJson.items.reduce((sum, i) => {
                 const p = productsById.get(i.productId);
                 return sum + (i.price ? i.price * i.quantity : p ? p.sellingPrice * i.quantity : 0);
@@ -122,20 +132,28 @@ export function HeldBillsSheet({
                 <li key={bill.id} className="rounded-xl border border-border p-3" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
                     <p className="text-sm font-bold text-ink" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      {bill.cartJson.customerName ? <User className="h-4 w-4 text-brand" style={{ flexShrink: 0 }} /> : null}
-                      <span className="truncate">{bill.cartJson.customerName || bill.label || `${tr("Bill")} · ${bill.staff.user.name}`}</span>
+                      {bill.cartJson.kitchen ? (
+                        <span className="tabular" style={{ background: "var(--brand)", color: "#fff", borderRadius: 8, padding: "2px 8px", fontSize: 13, fontWeight: 800, flexShrink: 0 }}>
+                          {/^\d+$/.test(bill.cartJson.table ?? "") ? tr("Table {n}", { n: bill.cartJson.table ?? "" }) : bill.cartJson.table}
+                        </span>
+                      ) : bill.cartJson.customerName ? (
+                        <User className="h-4 w-4 text-brand" style={{ flexShrink: 0 }} />
+                      ) : null}
+                      <span className="truncate">{bill.cartJson.kitchen ? bill.cartJson.customerName || "" : bill.cartJson.customerName || bill.label || `${tr("Bill")} · ${bill.staff.user.name}`}</span>
                     </p>
                     <p className="text-xs text-muted tabular">
                       {tr("{n} items", { n: bill.cartJson.items.length })} · {formatINR(total)}
                     </p>
                     <p className="text-xs text-muted" style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
-                      <Clock className="h-3 w-3" />
-                      {tr("Held {time}", { time: heldTime(bill.createdAt) })}
+                      {bill.cartJson.kitchen ? <ChefHat className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                      {bill.cartJson.kitchen
+                        ? tr("Sent to kitchen · eating {n} min", { n: Math.max(0, Math.floor((now - new Date(bill.createdAt).getTime()) / 60000)) })
+                        : tr("Held {time}", { time: heldTime(bill.createdAt) })}
                     </p>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                     <Button size="sm" onClick={() => handleResume(bill)}>
-                      {tr("Resume")}
+                      {bill.cartJson.kitchen ? tr("Open") : tr("Resume")}
                     </Button>
                     <button
                       onClick={() => handleDelete(bill.id)}

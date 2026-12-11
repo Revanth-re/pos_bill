@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { istDayStart } from "@/lib/time";
+import { SKIP_ACTION, TICKET_ACTION, type TicketMeta } from "@/lib/kitchen/tickets";
 
 /**
  * Kitchen Display (KDS). Every bill made today is a kitchen order:
@@ -20,7 +21,7 @@ export async function GET() {
   try {
     const session = await requireSession();
     const start = istDayStart();
-    const [invoices, marks] = await Promise.all([
+    const [invoices, marks, skips, tickets] = await Promise.all([
       prisma.invoice.findMany({
         where: { businessId: session.businessId, createdAt: { gte: start } },
         select: {
@@ -37,7 +38,18 @@ export async function GET() {
         select: { entityId: true, action: true, createdAt: true },
         orderBy: { createdAt: "asc" },
       }),
+      prisma.auditLog.findMany({
+        where: { businessId: session.businessId, action: SKIP_ACTION, createdAt: { gte: start } },
+        select: { entityId: true },
+      }),
+      // "Eat first, pay later" tickets sent from open bills (table orders).
+      prisma.auditLog.findMany({
+        where: { businessId: session.businessId, action: TICKET_ACTION, createdAt: { gte: start } },
+        select: { id: true, createdAt: true, metadata: true },
+        orderBy: { createdAt: "asc" },
+      }),
     ]);
+    const skip = new Set(skips.map((x) => x.entityId));
     const mark = new Map<string, { status: Marked; at: Date }>();
     for (const m of marks) if (m.entityId) mark.set(m.entityId, { status: m.action.slice(8) as Marked, at: m.createdAt });
 
@@ -56,7 +68,26 @@ export async function GET() {
           statusAt: m?.at.toISOString() ?? null,
         };
       })
-      .filter((o) => !o.cancelled);
+      .filter((o) => !o.cancelled && !skip.has(o.id))
+      .map((o) => ({ ...o, table: null as string | null, extra: false }));
+    for (const t of tickets) {
+      const m = t.metadata as TicketMeta | null;
+      if (!m || m.cancelled || !Array.isArray(m.items)) continue;
+      orders.push({
+        id: "t_" + t.id,
+        token: 0,
+        cancelled: false,
+        createdAt: t.createdAt.toISOString(),
+        type: "DINE_IN",
+        label: null,
+        items: m.items.map((it) => ({ name: it.name, alias: null, qty: Number(it.qty) })),
+        status: m.status ?? "NEW",
+        statusAt: m.statusAt ?? null,
+        table: m.table,
+        extra: !!m.extra,
+      });
+    }
+    orders.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
 
     return NextResponse.json({
       now: new Date().toISOString(),
@@ -81,6 +112,14 @@ export async function POST(req: Request) {
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });
     const { invoiceId, status } = parsed.data;
+    // A table ticket (eat first, pay later): its status lives on the ticket itself.
+    if (invoiceId.startsWith("t_")) {
+      const t = await prisma.auditLog.findFirst({ where: { id: invoiceId.slice(2), businessId: session.businessId, action: TICKET_ACTION } });
+      if (!t) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+      const meta: TicketMeta = { ...(t.metadata as TicketMeta), status, statusAt: status === "NEW" ? null : new Date().toISOString() };
+      await prisma.auditLog.update({ where: { id: t.id }, data: { metadata: meta } });
+      return NextResponse.json({ ok: true });
+    }
     const inv = await prisma.invoice.findFirst({ where: { id: invoiceId, businessId: session.businessId }, select: { id: true } });
     if (!inv) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 

@@ -7,5 +7,5 @@ export default async function BillingPage() {
   // Cached shop name (same cache the app shell uses) — no database trip on every visit.
   const business = await getShellBusiness(session.businessId);
 
-  return <BillingScreen businessName={business?.name ?? ""} cashierName={session.name} />;
+  return <BillingScreen businessName={business?.name ?? ""} cashierName={session.name} kitchenEnabled={!!business?.kitchenEnabled} />;
 }

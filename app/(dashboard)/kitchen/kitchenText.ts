@@ -4,7 +4,7 @@ import type { LanguageCode } from "@/lib/i18n/translations";
 type Key =
   | "kitchen" | "new" | "cooking" | "ready" | "startCooking" | "markReady" | "served" | "toCook"
   | "min" | "dineIn" | "takeaway" | "token" | "soundOn" | "soundOff" | "noOrders" | "noOrdersSub"
-  | "itemsToMake" | "servedRecent" | "logout" | "reconnecting" | "loading" | "back" | "empty" | "cookLane" | "readyLane";
+  | "itemsToMake" | "servedRecent" | "logout" | "reconnecting" | "loading" | "back" | "empty" | "cookLane" | "readyLane" | "table" | "order" | "extra";
 
 const T: Record<Key, Record<LanguageCode, string>> = {
   kitchen: { en: "Kitchen", hi: "किचन", ta: "சமையலறை", te: "కిచెన్", kn: "ಅಡುಗೆಮನೆ", ml: "അടുക്കള", mr: "किचन", bn: "রান্নাঘর", gu: "રસોડું", pa: "ਰਸੋਈ" },
@@ -18,6 +18,9 @@ const T: Record<Key, Record<LanguageCode, string>> = {
   min: { en: "min", hi: "मिनट", ta: "நிமி", te: "ని", kn: "ನಿ", ml: "മി", mr: "मि", bn: "মি", gu: "મિ", pa: "ਮਿੰਟ" },
   dineIn: { en: "Dine-in", hi: "यहाँ खाना", ta: "இங்கே சாப்பிட", te: "ఇక్కడే తినడం", kn: "ಇಲ್ಲೇ ಊಟ", ml: "ഇവിടെ കഴിക്കാൻ", mr: "इथे खाणे", bn: "এখানে খাবে", gu: "અહીં જમવું", pa: "ਇੱਥੇ ਖਾਣਾ" },
   takeaway: { en: "Parcel", hi: "पार्सल", ta: "பார்சல்", te: "పార్సెల్", kn: "ಪಾರ್ಸೆಲ್", ml: "പാർസൽ", mr: "पार्सल", bn: "পার্সেল", gu: "પાર્સલ", pa: "ਪਾਰਸਲ" },
+  table: { en: "Table", hi: "टेबल", ta: "டேபிள்", te: "టేబుల్", kn: "ಟೇಬಲ್", ml: "ടേബിൾ", mr: "टेबल", bn: "টেবিল", gu: "ટેબલ", pa: "ਟੇਬਲ" },
+  order: { en: "Order", hi: "ऑर्डर", ta: "ஆர்டர்", te: "ఆర్డర్", kn: "ಆರ್ಡರ್", ml: "ഓർഡർ", mr: "ऑर्डर", bn: "অর্ডার", gu: "ઓર્ડર", pa: "ਆਰਡਰ" },
+  extra: { en: "Extra items", hi: "और आइटम", ta: "கூடுதல் ஐட்டம்", te: "అదనపు ఐటమ్స్", kn: "ಹೆಚ್ಚುವರಿ ಐಟಂ", ml: "അധിക ഐറ്റം", mr: "आणखी आयटम", bn: "আরও আইটেম", gu: "વધારાની આઇટમ", pa: "ਹੋਰ ਆਈਟਮ" },
   token: { en: "Token", hi: "टोकन", ta: "டோக்கன்", te: "టోకెన్", kn: "ಟೋಕನ್", ml: "ടോക്കൺ", mr: "टोकन", bn: "টোকেন", gu: "ટોકન", pa: "ਟੋਕਨ" },
   soundOn: { en: "Sound on", hi: "आवाज़ चालू", ta: "ஒலி இயக்கம்", te: "సౌండ్ ఆన్", kn: "ಶಬ್ದ ಆನ್", ml: "ശബ്ദം ഓൺ", mr: "आवाज चालू", bn: "শব্দ চালু", gu: "અવાજ ચાલુ", pa: "ਆਵਾਜ਼ ਚਾਲੂ" },
   soundOff: { en: "Turn sound on", hi: "आवाज़ चालू करें", ta: "ஒலியை இயக்கு", te: "సౌండ్ ఆన్ చేయండి", kn: "ಶಬ್ದ ಆನ್ ಮಾಡಿ", ml: "ശബ്ദം ഓണാക്കുക", mr: "आवाज चालू करा", bn: "শব্দ চালু করুন", gu: "અવાજ ચાલુ કરો", pa: "ਆਵਾਜ਼ ਚਾਲੂ ਕਰੋ" },

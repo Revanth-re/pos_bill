@@ -18,6 +18,9 @@ type Order = {
   items: { name: string; alias: string | null; qty: number }[];
   status: Status;
   statusAt: string | null;
+  /** Eat first, pay later: the table (or name) instead of a token. */
+  table?: string | null;
+  extra?: boolean;
 };
 
 const POLL_MS = 4000;
@@ -183,7 +186,7 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
       setServed((s) => [moved, ...s.filter((x) => x.id !== order.id)].slice(0, 15));
     } else {
       setServed((s) => s.filter((x) => x.id !== order.id));
-      setOrders((o) => [...o.filter((x) => x.id !== order.id), moved].sort((a, b) => a.token - b.token));
+      setOrders((o) => [...o.filter((x) => x.id !== order.id), moved].sort(byTime));
     }
     try {
       const res = await fetch("/api/kitchen", {
@@ -221,8 +224,9 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
       <div key={o.id} className={`flex flex-col overflow-hidden rounded-2xl border bg-surface shadow-sm ${fresh.has(o.id) ? "border-accent ring-4 ring-accent/50" : ready ? "border-success/40" : "border-border"}`}>
         <div className="flex items-start justify-between gap-2 px-4 pt-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{t("token")}</p>
-            <p className={`text-4xl font-black leading-none tabular ${ready ? "text-success" : "text-brand"}`}>{o.token}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{o.table ? (/^\d+$/.test(o.table) ? t("table") : t("order")) : t("token")}</p>
+            <p className={`font-black leading-none tabular ${o.table && o.table.length > 3 ? "text-2xl" : "text-4xl"} ${ready ? "text-success" : "text-brand"}`}>{o.table ?? o.token}</p>
+            {o.extra && <p className="mt-1 inline-block rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-extrabold text-ink">{t("extra")}</p>}
           </div>
           <div className="flex flex-col items-end gap-1">
             <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-extrabold tabular ${timer}`}>
@@ -261,7 +265,7 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
   }
 
   function renderLane(l: Lane, cols: string) {
-    const list = byLane(l).sort((a, b) => a.token - b.token);
+    const list = byLane(l).sort(byTime);
     return list.length === 0 ? (
       <p className="py-10 text-center text-sm text-muted">{t("empty")}</p>
     ) : (
@@ -348,7 +352,7 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
           </p>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {byLane("READY")
-              .sort((a, b) => a.token - b.token)
+              .sort(byTime)
               .map((o) => (
                 <button
                   key={o.id}
@@ -357,7 +361,7 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
                   className="flex shrink-0 items-center gap-2 rounded-2xl bg-success px-4 py-2 text-white shadow-sm active:scale-95"
                   title={t("served")}
                 >
-                  <span className="text-3xl font-black tabular">{o.token}</span>
+                  <span className="text-3xl font-black tabular">{o.table ? `${/^\d+$/.test(o.table) ? "T" : ""}${o.table}` : o.token}</span>
                   <span className="flex flex-col items-start text-[11px] font-bold leading-tight opacity-90">
                     <HandPlatter className="h-4 w-4" /> {t("served")}
                   </span>
@@ -397,7 +401,7 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
                 onClick={() => move(o, "READY")}
                 className="flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-paper px-3 py-1.5 text-lg font-black tabular text-ink-soft hover:bg-brand-soft"
               >
-                {o.token} <Undo2 className="h-4 w-4 text-muted" />
+                {o.table ? `${/^\d+$/.test(o.table) ? "T" : ""}${o.table}` : o.token} <Undo2 className="h-4 w-4 text-muted" />
               </button>
             ))}
           </div>
@@ -406,6 +410,8 @@ export function KitchenScreen({ kitchenOnly, userName, businessName = "" }: { ki
     </div>
   );
 }
+
+const byTime = (a: Order, b: Order) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
 
 function fmtQty(q: number) {
   return Number.isInteger(q) ? String(q) : q.toFixed(q < 1 ? 3 : 2).replace(/0+$/, "").replace(/\.$/, "");

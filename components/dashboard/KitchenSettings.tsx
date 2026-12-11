@@ -45,9 +45,9 @@ export function KitchenSettings({ initial, kitchenStaff, canEdit }: { initial: b
       </div>
       {on && (
         <ol className="space-y-1 rounded-xl bg-paper p-3 text-sm text-ink-soft">
-          <li>{tr("1. Add a staff login with role Kitchen (Staff page) — or open More → Kitchen display on any phone.")}</li>
+          <li>{tr("1. Add a staff login with role Kitchen (More → Staff) and log in with it on the kitchen phone/tablet.")}</li>
           <li>{tr("2. Every bill appears there instantly under To cook.")}</li>
-          <li>{tr("3. Cook taps Ready → the token shows in Ready for the counter to call → tap the token when served.")}</li>
+          <li>{tr("3. Cook taps Ready → it shows on your Kitchen page → tap Served when the food is handed over.")}</li>
         </ol>
       )}
       {!on && kitchenStaff > 0 && (

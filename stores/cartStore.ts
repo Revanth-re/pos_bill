@@ -38,6 +38,8 @@ interface CartState {
   customerName?: string;
   customerPhone?: string;
   heldBillId?: string;
+  /** Open bill (eat first, pay later): the table it was sent to the kitchen for. */
+  table?: string;
 
   addProduct: (product: CartProduct) => void;
   /** ₹ Other: adds the typed amount to the single "Other" line (creates it on first use). */
@@ -99,7 +101,7 @@ export const useCartStore = create<CartState>()(
         set({ lines: [...lines, { product: { ...product, id, name, openPrice: true, sellingPrice: price, stallId }, quantity: 1 }] });
       },
 
-      setLines: (lines) => set({ lines, heldBillId: undefined }),
+      setLines: (lines) => set({ lines, heldBillId: undefined, table: undefined }),
 
       incrementLine: (productId) => {
         set({
@@ -140,7 +142,7 @@ export const useCartStore = create<CartState>()(
       setOrderType: (type) => set({ orderType: type }),
       setCustomer: (id, name, phone) => set({ customerId: id, customerName: name, customerPhone: phone ?? undefined }),
 
-      loadHeldBill: (heldBillId, lines, orderType) => set({ heldBillId, lines, orderType }),
+      loadHeldBill: (heldBillId, lines, orderType) => set({ heldBillId, lines, orderType, table: undefined }),
 
       clear: () =>
         set({
@@ -150,6 +152,7 @@ export const useCartStore = create<CartState>()(
           customerName: undefined,
           customerPhone: undefined,
           heldBillId: undefined,
+          table: undefined,
           orderType: "DINE_IN",
         }),
     }),
@@ -164,6 +167,7 @@ export const useCartStore = create<CartState>()(
         customerName: s.customerName,
         customerPhone: s.customerPhone,
         heldBillId: s.heldBillId,
+        table: s.table,
       }),
     }
   )

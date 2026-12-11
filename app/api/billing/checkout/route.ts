@@ -7,6 +7,7 @@ import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { getMenuScope } from "@/lib/menu";
 import { assertPermission, PermissionError } from "@/lib/permissions";
 import { checkoutSchema } from "@/validations/billing";
+import { SKIP_ACTION, TICKET_ACTION, isOpenBill, newSince, ticketItems, type TicketMeta } from "@/lib/kitchen/tickets";
 import { calculateBillTotals, validatePaymentSum } from "@/lib/billing/calculateTotals";
 
 /**
@@ -106,6 +107,12 @@ export async function POST(req: Request) {
     /** Real product id of a line (strips the per-line key of "Other" items). */
     const realId = (id: string) => id.split("~")[0];
     const bill = { ...input, items };
+
+    // Paying an open bill (eat first, pay later): its food already went to the kitchen.
+    const openBill = input.heldBillId
+      ? await prisma.heldBill.findFirst({ where: { id: input.heldBillId, businessId: session.businessId }, select: { cartJson: true } })
+      : null;
+    const openCart = openBill && isOpenBill(openBill.cartJson) ? openBill.cartJson : null;
 
     const result = await prisma.$transaction(async (tx) => {
 
@@ -231,6 +238,16 @@ export async function POST(req: Request) {
         await tx.heldBill.deleteMany({
           where: { id: input.heldBillId, businessId: session.businessId },
         });
+      }
+      if (openCart) {
+        // Keep this bill off the kitchen screen (it was cooked from the open bill)…
+        await tx.auditLog.create({ data: { businessId: session.businessId, staffId: session.staffId, action: SKIP_ACTION, entity: "Invoice", entityId: invoice.id } });
+        // …but items added after the last "Send to Kitchen" still go to the kitchen now.
+        const add = newSince(input.items, openCart.sentQty ?? {});
+        if (add.length) {
+          const meta: TicketMeta = { table: openCart.table, items: await ticketItems(tx, menuIds, add), extra: true, status: "NEW", statusAt: null };
+          await tx.auditLog.create({ data: { businessId: session.businessId, staffId: session.staffId, action: TICKET_ACTION, entity: "HeldBill", entityId: input.heldBillId!, metadata: meta } });
+        }
       }
 
       // 16. Mark offline-origin sync record as synced, if applicable.

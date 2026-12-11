@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/auth";
 import { getShellBusiness } from "@/lib/data/business";
 import { KitchenScreen } from "./KitchenScreen";
 import { KitchenOffLogout } from "./KitchenOffLogout";
+import { ReadyBoard } from "./ReadyBoard";
 
 export const metadata: Metadata = { title: "Kitchen · Billo" };
 
@@ -30,5 +31,7 @@ export default async function KitchenPage() {
       </div>
     );
   }
-  return <KitchenScreen kitchenOnly={session.role === "KITCHEN"} userName={session.name} businessName={business.name} />;
+  // Kitchen staff: the full kitchen screen. Owner / manager / counter: only the orders marked Ready.
+  if (session.role !== "KITCHEN") return <ReadyBoard />;
+  return <KitchenScreen kitchenOnly userName={session.name} businessName={business.name} />;
 }

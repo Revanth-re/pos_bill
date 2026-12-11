@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, Plus, Trash2, Percent, Tag, Save, UserPlus, User, X } from "lucide-react";
+import { Minus, Plus, Trash2, Percent, Tag, Save, UserPlus, User, X, ChefHat } from "lucide-react";
 import { CustomerPickerSheet } from "./CustomerPickerSheet";
 import { PayButton } from "./PayButton";
 import { useCartStore } from "@/stores/cartStore";
@@ -17,6 +17,7 @@ export function CartPanel({
   onCheckout,
   onHold,
   onUdhaari,
+  onKitchen,
   printing,
 }: {
   onPay: (method: "CASH" | "UPI") => void;
@@ -24,6 +25,8 @@ export function CartPanel({
   onCheckout: () => void;
   onHold: () => void;
   onUdhaari?: () => void;
+  /** Kitchen screen on: "Send to Kitchen" (eat first, pay later). */
+  onKitchen?: () => void;
   printing?: boolean;
 }) {
   const tr = useTr();
@@ -40,6 +43,7 @@ export function CartPanel({
   const [pickCustomer, setPickCustomer] = useState(false);
   const orderType = useCartStore((s) => s.orderType);
   const setOrderType = useCartStore((s) => s.setOrderType);
+  const table = useCartStore((s) => s.table);
 
   const t = useT();
 
@@ -51,7 +55,8 @@ export function CartPanel({
   const itemCount = lines.reduce((sum, l) => sum + l.quantity, 0);
 
   return (
-    <div className="flex h-full flex-col bg-surface">
+    // Short screens: the item list keeps room for ~3 items and the whole cart scrolls (never a 0-height list).
+    <div className="flex h-full flex-col bg-surface" style={{ overflowY: "auto" }}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 className="font-bold text-ink">{t("pos.cart")} {itemCount > 0 && `(${itemCount})`}</h2>
         <div className="flex rounded-xl border border-border bg-paper p-0.5 text-xs font-semibold">
@@ -70,7 +75,15 @@ export function CartPanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-2">
+      {table && (
+        <div className="flex items-center gap-2 border-b border-border px-4 py-2" style={{ background: "#FFFBEB" }}>
+          <ChefHat className="h-4 w-4" style={{ color: "#8a6d00" }} />
+          <span className="text-sm font-bold text-ink">{/^\d+$/.test(table) ? tr("Table {n}", { n: table }) : table}</span>
+          <span className="text-xs font-semibold" style={{ color: "#8a6d00" }}>{tr("Open bill · not paid")}</span>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto px-4 py-2" style={{ minHeight: lines.length > 0 ? Math.min(lines.length, 3) * 84 + 16 : 160 }}>
         {lines.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted py-12">
             <p className="text-base font-semibold text-ink">Cart is empty</p>
@@ -203,6 +216,19 @@ export function CartPanel({
             )}
             <p className="mt-0.5 text-xs opacity-70">{tr("Includes GST · tap how the customer paid")}</p>
           </div>
+
+          {onKitchen && (
+            <button
+              type="button"
+              onClick={onKitchen}
+              disabled={printing}
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-extrabold active:scale-[.98] disabled:opacity-60"
+              style={{ background: "var(--brand-soft)", color: "var(--brand-deep)", border: "1.5px solid var(--brand)" }}
+            >
+              <ChefHat className="h-5 w-5" />
+              {table ? tr("Send new items to Kitchen") : tr("Send to Kitchen · pay later")}
+            </button>
+          )}
 
           {/* One tap = bill saved + printed */}
           <div className="flex gap-2">
