@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { TrendingDown, TrendingUp, IndianRupee, CalendarDays } from "lucide-react";
 import { useT } from "@/lib/i18n/LanguageProvider";
@@ -28,6 +29,7 @@ export function DashboardText({
   payments,
   quickInsights = [],
   todayExpenses,
+  shopPrinterCard,
 }: {
   firstName: string;
   todaySales: string;
@@ -42,6 +44,7 @@ export function DashboardText({
   payments?: { label: string; value: string; share: number }[];
   quickInsights?: string[];
   todayExpenses?: string;
+  shopPrinterCard?: ReactNode;
 }) {
   const t = useT();
 
@@ -96,6 +99,8 @@ export function DashboardText({
           ))}
         </ul>
       )}
+
+      {shopPrinterCard}
 
       <ConnectPrinterCard />
 

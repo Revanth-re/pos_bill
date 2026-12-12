@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/PageHero";
-import { AmazonButton, AmazonDisclosure } from "@/components/marketing/AmazonButton";
-import { amazonHref, visiblePrinters } from "@/lib/marketing/printers";
+import { AmazonDisclosure } from "@/components/marketing/AmazonButton";
+import { PrinterCard } from "@/components/marketing/PrinterCard";
+import { visiblePrinters } from "@/lib/marketing/printers";
 import { whatsapp } from "@/lib/marketing/site";
-import { PrinterPhoto, TestedChip } from "./PrinterPhoto";
 
 export const metadata: Metadata = {
   title: "Printers that work with Billo | getbillo.in",
@@ -102,36 +102,7 @@ export default async function PrintersPage({
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16, marginTop: 16 }}>
             {list.map((p) => (
-              <div key={p.slug} className="card" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-                <PrinterPhoto p={p} h={150} />
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <span className="bg-brand-soft text-brand" style={{ fontSize: 12, fontWeight: 800, borderRadius: 999, padding: "3px 10px" }}>
-                    {p.size}
-                  </span>
-                  {p.portable && (
-                    <span className="bg-brand-soft text-brand" style={{ fontSize: 12, fontWeight: 800, borderRadius: 999, padding: "3px 10px" }}>
-                      Portable
-                    </span>
-                  )}
-                  <TestedChip />
-                </div>
-                <Link href={`/printers/${p.slug}${src === "app" ? "?src=app" : ""}`} className="text-ink" style={{ fontWeight: 800, fontSize: 17 }}>
-                  {p.name}
-                </Link>
-                <p className="text-muted" style={{ fontSize: 14, margin: 0 }}>
-                  Best for: {p.bestFor}
-                </p>
-                <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
-                  <AmazonButton slug={p.slug} href={amazonHref(p, src)} src={src} />
-                  <Link
-                    href={`/printers/${p.slug}${src === "app" ? "?src=app" : ""}`}
-                    className="text-brand"
-                    style={{ textAlign: "center", fontWeight: 700, fontSize: 14 }}
-                  >
-                    Details
-                  </Link>
-                </div>
-              </div>
+              <PrinterCard key={p.slug} p={p} src={src} />
             ))}
           </div>
         )}

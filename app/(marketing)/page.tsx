@@ -6,6 +6,9 @@ import { InstallButton } from "@/components/marketing/InstallButton";
 import { AppScreens } from "@/components/marketing/AppScreens";
 import { USE_CASES, CITIES, SITE, whatsapp } from "@/lib/marketing/site";
 import { GUIDES } from "@/lib/marketing/guides";
+import { AmazonDisclosure } from "@/components/marketing/AmazonButton";
+import { PrinterCard } from "@/components/marketing/PrinterCard";
+import { visiblePrinters } from "@/lib/marketing/printers";
 
 export default function Home() {
   return (
@@ -70,6 +73,36 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {/* PRINTERS */}
+      {(() => {
+        const featured = visiblePrinters().filter((p) => p.kind !== "paper").slice(0, 3);
+        if (featured.length === 0) return null;
+        return (
+          <section className="border-b border-border" style={{ paddingTop: 64, paddingBottom: 64 }}>
+            <div className="container-x">
+              <SectionHead
+                eyebrow="Bill printers"
+                title="Printers that work with Billo"
+                text="We have verified these printers working fine with Billo — please order and enjoy billing."
+              />
+              <div className="card" style={{ padding: "10px 14px", marginBottom: 16 }}>
+                <AmazonDisclosure />
+              </div>
+              <div className="grid gap-4 md:grid-cols-3">
+                {featured.map((p) => (
+                  <PrinterCard key={p.slug} p={p} src="web" />
+                ))}
+              </div>
+              <div className="text-center" style={{ marginTop: 32 }}>
+                <Link href="/printers" className="btn btn-ghost">
+                  See all printers &amp; paper rolls <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* REAL APP SCREENS */}
       <section className="container-x pt-20">

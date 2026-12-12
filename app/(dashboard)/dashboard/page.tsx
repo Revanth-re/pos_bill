@@ -91,9 +91,8 @@ export default async function DashboardPage() {
         payments={payments}
         quickInsights={quickInsights}
         todayExpenses={formatINR(Number(todayExpenses._sum.amount ?? 0))}
+        shopPrinterCard={<ShopPrinterCard lang={lang} />}
       />
-
-      <ShopPrinterCard lang={lang} />
 
       {byStall.length > 0 && (
         <section>
