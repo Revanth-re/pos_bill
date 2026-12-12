@@ -4,9 +4,13 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { PrinterType } from "@/lib/printing/types";
+import { ExternalLink } from "lucide-react";
+import { useTr } from "@/lib/i18n/useTr";
+import { visiblePrinters } from "@/lib/marketing/printers";
 
 export function PrinterSettings({ initialType }: { initialType: PrinterType }) {
   const t = useT();
+  const tr = useTr();
   const OPTIONS: { type: PrinterType; label: string; hint: string }[] = [
     { type: "THERMAL_58MM", label: t("printer.58mm"), hint: t("printer.58mmHint") },
     { type: "THERMAL_80MM", label: t("printer.80mm"), hint: t("printer.80mmHint") },
@@ -49,6 +53,23 @@ export function PrinterSettings({ initialType }: { initialType: PrinterType }) {
       </div>
       {saving && <p className="mt-2 text-sm text-muted">{t("common.loading")}</p>}
       {saved && !saving && <p className="mt-2 text-sm font-semibold text-success">{t("printer.updated")}</p>}
+
+      {/* Printer recommendations: opens our website page (the app never links to Amazon directly). */}
+      {visiblePrinters().length > 0 && (
+        <div style={{ marginTop: 16, borderRadius: 14, border: "1.5px solid #B45309", background: "#FFFBEB", padding: 14 }}>
+          <p className="text-base font-bold text-ink" style={{ margin: 0 }}>{tr("Don't have a printer?")}</p>
+          <p className="text-sm text-muted" style={{ margin: "4px 0 0" }}>{tr("See printers we tested with Billo. 58mm and 80mm, Bluetooth, Android.")}</p>
+          <a
+            href="/printers?src=app"
+            target="_blank"
+            rel="noopener"
+            className="font-bold text-ink"
+            style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: 12, background: "#F2D21B" }}
+          >
+            <ExternalLink style={{ width: 18, height: 18 }} aria-hidden /> {tr("See tested printers")}
+          </a>
+        </div>
+      )}
     </div>
   );
 }

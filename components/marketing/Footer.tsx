@@ -26,6 +26,7 @@ export function Footer() {
           <FL href="/features">Features</FL>
           <FL href="/pricing">Free setup</FL>
           <FL href="/guides">Billing guides</FL>
+          <FL href="/printers">Printers</FL>
           <FL href="/hi">Billo हिन्दी में</FL>
           <FL href="/te">Billo తెలుగులో</FL>
           <FL href="/contact">Contact & demo</FL>

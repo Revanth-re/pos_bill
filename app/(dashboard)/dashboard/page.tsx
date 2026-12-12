@@ -9,6 +9,7 @@ import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { DashboardText } from "@/components/dashboard/DashboardText";
 import { RatingPrompt } from "@/components/dashboard/RatingPrompt";
 import { AddProductsNudge } from "@/components/dashboard/AddProductsNudge";
+import { ShopPrinterCard } from "@/components/dashboard/ShopPrinterCard";
 import { getMenuScope } from "@/lib/menu";
 import { pendingRatingMilestone } from "@/lib/rating";
 import Link from "next/link";
@@ -91,6 +92,8 @@ export default async function DashboardPage() {
         quickInsights={quickInsights}
         todayExpenses={formatINR(Number(todayExpenses._sum.amount ?? 0))}
       />
+
+      <ShopPrinterCard lang={lang} />
 
       {byStall.length > 0 && (
         <section>

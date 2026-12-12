@@ -909,3 +909,16 @@ model SubscriptionEvent {
   @@index([businessId, createdAt])
   @@map("subscription_events")
 }
+
+/// Taps on "Check price on Amazon" (printer recommendations). No IP / personal data stored.
+model AffiliateClick {
+  id          String   @id @default(cuid())
+  printerSlug String
+  store       String // "amazon" (later "flipkart")
+  src         String // "web" | "app"
+  businessId  String? // set when a logged-in shop tapped
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("affiliate_clicks")
+}

@@ -89,6 +89,7 @@ export default async function AdminOverviewPage() {
         actions={
           <>
             <Link href="/admin/support" className="adm-btn"><AlertTriangle /> Support center</Link>
+            <Link href="/admin/printers" className="adm-btn"><Printer /> Printers</Link>
             <Link href="/admin/shops" className="adm-btn primary"><Store /> All shops</Link>
           </>
         }
