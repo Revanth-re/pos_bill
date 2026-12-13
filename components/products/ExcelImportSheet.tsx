@@ -17,7 +17,7 @@ const SAMPLE = "/samples/billo-products-sample.xlsx";
 const COLUMNS: { name: string; must?: boolean; hint: string }[] = [
   { name: "Item name", must: true, hint: "Masala Dosa" },
   { name: "Price (₹)", must: true, hint: "60" },
-  { name: "Category", hint: "Tiffins, Beverages" },
+  { name: "Category", hint: "Tiffins, Beverages, or any custom name" },
   { name: "Size", hint: "Half / Full" },
   { name: "GST %", hint: "0, 5, 12, 18, 28" },
   { name: "Unit", hint: "Plate, Cup, Kg" },
@@ -25,7 +25,15 @@ const COLUMNS: { name: string; must?: boolean; hint: string }[] = [
 
 const box: React.CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: 12 };
 
-export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => void; existingNames: string[] }) {
+export function ExcelImportSheet({
+  onClose,
+  existingNames,
+  existingCategories = [],
+}: {
+  onClose: () => void;
+  existingNames: string[];
+  existingCategories?: string[];
+}) {
   const tr = useTr();
   const input = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>({ kind: "pick" });
@@ -165,64 +173,82 @@ export function ExcelImportSheet({ onClose, existingNames }: { onClose: () => vo
               </div>
               {(() => {
                 const upd = step.ready.filter((r) => r.update).length;
+                const knownCats = new Set(existingCategories.map((c) => c.trim().toLowerCase()));
+                const newCatNames = new Set(
+                  step.ready
+                    .map((r) => r.category?.trim())
+                    .filter((c): c is string => !!c && !knownCats.has(c.toLowerCase()))
+                    .map((c) => c.toLowerCase())
+                );
                 return (
-                  <div style={{ display: "grid", gridTemplateColumns: upd ? "1fr 1fr 1fr" : "1fr 1fr", gap: 10 }}>
-                    <Count tone="good" n={step.ready.length - upd} label={tr("new")} />
-                    {upd > 0 && <Count tone="info" n={upd} label={tr("will update")} />}
-                    <Count tone="warn" n={step.issues.length} label={tr("need fixing")} />
-                  </div>
+                  <>
+                    <div style={{ display: "grid", gridTemplateColumns: upd ? "1fr 1fr 1fr" : "1fr 1fr", gap: 10 }}>
+                      <Count tone="good" n={step.ready.length - upd} label={tr("new")} />
+                      {upd > 0 && <Count tone="info" n={upd} label={tr("will update")} />}
+                      <Count tone="warn" n={step.issues.length} label={tr("need fixing")} />
+                    </div>
+                    {newCatNames.size > 0 && (
+                      <p className="text-xs font-semibold text-brand" style={{ margin: 0 }}>
+                        {tr("{n} new categories will be created", { n: newCatNames.size })}
+                      </p>
+                    )}
+                    {step.ready.some((r) => r.update) && (
+                      <p className="text-xs text-muted">{tr("Items already in your products get the new price, category, GST and unit from the file. Photos stay.")}</p>
+                    )}
+
+                    {step.issues.length > 0 && (
+                      <div className="rounded-xl border border-border">
+                        {(showAllIssues ? step.issues : step.issues.slice(0, 5)).map((it, i) => (
+                          <div key={i} className="text-sm" style={{ display: "flex", gap: 10, padding: "9px 12px", borderTop: i ? "1px solid var(--color-border, #e5e7eb)" : undefined }}>
+                            <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "#B45309", marginTop: 2 }} />
+                            <div style={{ minWidth: 0 }}>
+                              <div className="font-semibold text-ink truncate">
+                                {tr("Row {n}", { n: it.row })}
+                                {it.name ? ` · ${it.name}` : ""}
+                              </div>
+                              <div className="text-muted">{tr(it.error, { v: it.v ?? "" })}</div>
+                            </div>
+                          </div>
+                        ))}
+                        {step.issues.length > 5 && !showAllIssues && (
+                          <button onClick={() => setShowAllIssues(true)} className="w-full text-sm font-semibold text-brand" style={{ padding: 10, borderTop: "1px solid var(--color-border, #e5e7eb)" }}>
+                            {tr("Show all {n}", { n: step.issues.length })}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {step.issues.length > 0 && (
+                      <p className="text-xs text-muted">{tr("Rows that need fixing will be left out. Fix them in the file and upload again any time.")}</p>
+                    )}
+
+                    {step.ready.length > 0 && (
+                      <div className="rounded-xl border border-border">
+                        {step.ready.slice(0, 6).map((r, i) => {
+                          const isNewCat = !!r.category && newCatNames.has(r.category.trim().toLowerCase());
+                          return (
+                            <div key={i} className="text-sm" style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 12px", borderTop: i ? "1px solid var(--color-border, #e5e7eb)" : undefined }}>
+                              <div style={{ minWidth: 0 }}>
+                                <div className="font-semibold text-ink truncate">{productFullName(r.name, r.size)}</div>
+                                <div className="text-xs text-muted">
+                                  {r.category ?? tr("No category")}
+                                  {isNewCat && <span style={{ marginLeft: 6, color: "#15803D", fontWeight: 700 }}>· {tr("New category")}</span>}
+                                  {r.update && <span style={{ marginLeft: 6, color: "#1D4ED8", fontWeight: 700 }}>· {tr("Update")}</span>}
+                                </div>
+                              </div>
+                              <div className="font-bold text-ink" style={{ whiteSpace: "nowrap" }}>₹{r.price}</div>
+                            </div>
+                          );
+                        })}
+                        {step.ready.length > 6 && (
+                          <div className="text-xs text-muted" style={{ padding: "8px 12px", borderTop: "1px solid var(--color-border, #e5e7eb)" }}>
+                            {tr("+ {n} more", { n: step.ready.length - 6 })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
                 );
               })()}
-              {step.ready.some((r) => r.update) && (
-                <p className="text-xs text-muted">{tr("Items already in your products get the new price, category, GST and unit from the file. Photos stay.")}</p>
-              )}
-
-              {step.issues.length > 0 && (
-                <div className="rounded-xl border border-border">
-                  {(showAllIssues ? step.issues : step.issues.slice(0, 5)).map((it, i) => (
-                    <div key={i} className="text-sm" style={{ display: "flex", gap: 10, padding: "9px 12px", borderTop: i ? "1px solid var(--color-border, #e5e7eb)" : undefined }}>
-                      <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: "#B45309", marginTop: 2 }} />
-                      <div style={{ minWidth: 0 }}>
-                        <div className="font-semibold text-ink truncate">
-                          {tr("Row {n}", { n: it.row })}
-                          {it.name ? ` · ${it.name}` : ""}
-                        </div>
-                        <div className="text-muted">{tr(it.error, { v: it.v ?? "" })}</div>
-                      </div>
-                    </div>
-                  ))}
-                  {step.issues.length > 5 && !showAllIssues && (
-                    <button onClick={() => setShowAllIssues(true)} className="w-full text-sm font-semibold text-brand" style={{ padding: 10, borderTop: "1px solid var(--color-border, #e5e7eb)" }}>
-                      {tr("Show all {n}", { n: step.issues.length })}
-                    </button>
-                  )}
-                </div>
-              )}
-              {step.issues.length > 0 && (
-                <p className="text-xs text-muted">{tr("Rows that need fixing will be left out. Fix them in the file and upload again any time.")}</p>
-              )}
-
-              {step.ready.length > 0 && (
-                <div className="rounded-xl border border-border">
-                  {step.ready.slice(0, 6).map((r, i) => (
-                    <div key={i} className="text-sm" style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 12px", borderTop: i ? "1px solid var(--color-border, #e5e7eb)" : undefined }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="font-semibold text-ink truncate">{productFullName(r.name, r.size)}</div>
-                        <div className="text-xs text-muted">
-                          {r.category ?? tr("No category")}
-                          {r.update && <span style={{ marginLeft: 6, color: "#1D4ED8", fontWeight: 700 }}>· {tr("Update")}</span>}
-                        </div>
-                      </div>
-                      <div className="font-bold text-ink" style={{ whiteSpace: "nowrap" }}>₹{r.price}</div>
-                    </div>
-                  ))}
-                  {step.ready.length > 6 && (
-                    <div className="text-xs text-muted" style={{ padding: "8px 12px", borderTop: "1px solid var(--color-border, #e5e7eb)" }}>
-                      {tr("+ {n} more", { n: step.ready.length - 6 })}
-                    </div>
-                  )}
-                </div>
-              )}
             </>
           )}
 

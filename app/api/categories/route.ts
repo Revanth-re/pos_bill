@@ -6,8 +6,8 @@ import { getMenuScope, mergeByName } from "@/lib/menu";
 import { assertPermission, PermissionError } from "@/lib/permissions";
 
 const categorySchema = z.object({
-  name: z.string().min(1).max(60),
-  sortOrder: z.number().int().default(0),
+  name: z.string().trim().min(1).max(60),
+  sortOrder: z.number().int().optional(),
 });
 
 export async function GET() {
@@ -34,13 +34,33 @@ export async function POST(req: Request) {
     const session = await requireSession();
     assertPermission(session.role, "products.create");
 
-    const parsed = categorySchema.safeParse(await req.json());
+    const parsed = categorySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid category" }, { status: 400 });
     }
 
+    const existing = await prisma.category.findFirst({
+      where: {
+        businessId: session.businessId,
+        name: { equals: parsed.data.name, mode: "insensitive" },
+      },
+    });
+    if (existing) {
+      return NextResponse.json({ category: existing }, { status: 200 });
+    }
+
+    let sortOrder = parsed.data.sortOrder;
+    if (sortOrder === undefined) {
+      const last = await prisma.category.findFirst({
+        where: { businessId: session.businessId },
+        orderBy: { sortOrder: "desc" },
+        select: { sortOrder: true },
+      });
+      sortOrder = (last?.sortOrder ?? -1) + 1;
+    }
+
     const category = await prisma.category.create({
-      data: { ...parsed.data, businessId: session.businessId },
+      data: { name: parsed.data.name, sortOrder, businessId: session.businessId },
     });
     return NextResponse.json({ category }, { status: 201 });
   } catch (err) {

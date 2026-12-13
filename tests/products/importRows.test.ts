@@ -53,4 +53,14 @@ describe("parseRows", () => {
   it("reads csv with quotes", () => {
     expect(parseCsv('Item name,Price\n"Dosa, plain",40\r\n')).toEqual([["Item name", "Price"], ["Dosa, plain", "40"]]);
   });
+
+  it("supports custom category names and category header aliases", () => {
+    const r = parseRows([
+      ["Item", "Price", "Categories"],
+      ["Gobi Manchurian", 90, "Chinese Starters"],
+      ["Mango Lassi", 60, "Summer Specials"],
+    ]);
+    if ("error" in r) throw new Error(r.error);
+    expect(r.ready.map((x) => x.category)).toEqual(["Chinese Starters", "Summer Specials"]);
+  });
 });

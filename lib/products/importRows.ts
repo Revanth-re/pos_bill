@@ -22,7 +22,7 @@ export type RowIssue = { row: number; name: string; error: string; v?: string };
 const HEADERS: Record<string, keyof ImportRow> = {
   itemname: "name", item: "name", name: "name", productname: "name", product: "name",
   price: "price", sellingprice: "price", rate: "price", mrp: "price",
-  category: "category",
+  category: "category", categories: "category", itemcategory: "category", group: "category",
   size: "size", variant: "size",
   gst: "gst", gstpercent: "gst", tax: "gst",
   unit: "unit",

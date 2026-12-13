@@ -62,6 +62,7 @@ interface CatalogState {
   ensureCustomers: (opts?: { force?: boolean }) => Promise<void>;
   upsertManagedProduct: (product: ManagedProduct) => void;
   removeManagedProduct: (id: string) => void;
+  addCategory: (category: CatalogCategory) => void;
   patchPosStock: (productId: string, currentStock: number) => void;
 }
 
@@ -265,6 +266,12 @@ export const useCatalogStore = create<CatalogState>()(
       removeManagedProduct: (id) => {
         const next = get().managedProducts.filter((p) => p.id !== id);
         get().seedManaged(next);
+      },
+
+      addCategory: (category) => {
+        const { categories } = get();
+        if (categories.some((c) => c.id === category.id)) return;
+        set({ categories: [...categories, category] });
       },
 
       patchPosStock: (productId, currentStock) => {

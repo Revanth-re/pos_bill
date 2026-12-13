@@ -273,19 +273,26 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
         </>
       )}
 
-      {importOpen && <ExcelImportSheet onClose={() => setImportOpen(false)} existingNames={products.map((p) => p.name)} />}
+      {importOpen && (
+        <ExcelImportSheet
+          onClose={() => setImportOpen(false)}
+          existingNames={products.map((p) => p.name)}
+          existingCategories={categories.map((c) => c.name)}
+        />
+      )}
       {formOpen && (
         <AddProductSheet
           categories={categories}
           onClose={() => setFormOpen(false)}
           onCreated={(p) => {
+            const latestCats = useCatalogStore.getState().categories;
             upsertManagedProduct({
               id: p.id,
               name: p.name,
               sku: p.sku ?? null,
               barcode: p.barcode ?? null,
               categoryId: p.categoryId ?? null,
-              categoryName: categories.find((c) => c.id === p.categoryId)?.name ?? null,
+              categoryName: latestCats.find((c) => c.id === p.categoryId)?.name ?? null,
               unit: p.unit,
               sellingPrice: p.sellingPrice,
               purchasePrice: p.purchasePrice,
@@ -391,6 +398,7 @@ function AddProductSheet({
     }
     const body = await res.json();
     toast.success(tr("Product saved"));
+    void useCatalogStore.getState().ensurePosCatalog({ force: true });
     onCreated({ ...values, id: body.product.id, stallId: chosenStall });
   }
 
@@ -454,14 +462,11 @@ function AddProductSheet({
             <input {...register("name")} className="field" placeholder="Masala Dosa" />
           </Field>
           <Field label="Category">
-            <select {...register("categoryId")} className="field">
-              <option value="">{tr("No category")}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <Controller
+              name="categoryId"
+              control={control}
+              render={({ field }) => <CategoryPicker categories={categories} value={field.value ?? ""} onChange={field.onChange} />}
+            />
           </Field>
           {stallsOn && <StallPicker stalls={stallsCfg.stalls} value={chosenStall ?? ""} onChange={pickStall} />}
 
@@ -621,7 +626,7 @@ function EditProductSheet({
       ...product,
       name,
       categoryId: categoryId || null,
-      categoryName: categories.find((c) => c.id === categoryId)?.name ?? null,
+      categoryName: useCatalogStore.getState().categories.find((c) => c.id === categoryId)?.name ?? null,
       sku: sku || null,
       trackInventory: trackStock,
       sellingPrice: parseFloat(sellingPrice) || 0,
@@ -649,14 +654,7 @@ function EditProductSheet({
             <input value={name} onChange={(e) => setName(e.target.value)} className="field" />
           </Field>
           <Field label="Category">
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="field">
-              <option value="">{tr("No category")}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} />
           </Field>
           {stallsOn && <StallPicker stalls={stallsCfg.stalls} value={stallId} onChange={setStallId} />}
 
@@ -750,5 +748,106 @@ function StallChip({ stall }: { stall: { name: string; color: string } }) {
     <span className="mr-1.5 inline-block rounded-full px-1.5 py-px align-middle text-[10.5px] font-extrabold text-white" style={{ background: stall.color }}>
       {stall.name}
     </span>
+  );
+}
+
+/** Category select with an inline "+ New" button so shops can create custom categories on the fly. */
+function CategoryPicker({
+  categories,
+  value,
+  onChange,
+}: {
+  categories: { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const tr = useTr();
+  const addCategory = useCatalogStore((s) => s.addCategory);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function createCategory() {
+    const trimmed = name.trim();
+    if (!trimmed || saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.category) {
+        toast.error(body.error ?? tr("Unable to save the category."));
+        return;
+      }
+      addCategory({ id: body.category.id, name: body.category.name });
+      void useCatalogStore.getState().ensurePosCatalog({ force: true });
+      onChange(body.category.id);
+      setName("");
+      setAdding(false);
+      toast.success(tr("Category added"));
+    } catch {
+      toast.error(tr("No internet. Please try again."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <select value={value} onChange={(e) => onChange(e.target.value)} className="field flex-1">
+          <option value="">{tr("No category")}</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        {!adding && (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="touch-target shrink-0 rounded-xl border border-border bg-paper px-3 text-sm font-bold text-brand hover:border-brand"
+          >
+            {tr("+ New")}
+          </button>
+        )}
+      </div>
+      {adding && (
+        <div className="flex gap-2">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void createCategory();
+              }
+            }}
+            maxLength={60}
+            placeholder={tr("New category name")}
+            className="field flex-1"
+            autoFocus
+          />
+          <Button type="button" size="sm" loading={saving} disabled={!name.trim()} onClick={() => void createCategory()}>
+            {tr("Add")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setAdding(false);
+              setName("");
+            }}
+          >
+            {tr("Cancel")}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
