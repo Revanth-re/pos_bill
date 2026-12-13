@@ -23,12 +23,14 @@ export type PrinterStatus = "unsupported" | "bluetooth-off" | "not-paired" | "di
 
 /* Minimal Web Bluetooth typings (lib.dom doesn't ship them). */
 interface BTCharacteristic {
+  uuid?: string;
   properties: { write: boolean; writeWithoutResponse: boolean };
   writeValueWithoutResponse?: (v: BufferSource) => Promise<void>;
   writeValueWithResponse?: (v: BufferSource) => Promise<void>;
   writeValue: (v: BufferSource) => Promise<void>;
 }
 interface BTService {
+  uuid?: string;
   getCharacteristics: () => Promise<BTCharacteristic[]>;
 }
 interface BTServer {
@@ -51,7 +53,7 @@ interface BTNavigator {
   };
 }
 
-// Service UUIDs used by common BLE thermal printers (Xprinter, GOOJPRT, MTP, Rongta, Epson TM-P, generic "BlueTooth Printer"…).
+// Service UUIDs used by common BLE thermal printers (Xprinter, GOOJPRT, MTP, Rongta, PeriPeri/80Printer, Epson TM-P…).
 const PRINTER_SERVICES = [
   "000018f0-0000-1000-8000-00805f9b34fb",
   "e7810a71-73ae-499d-8c15-faa9aef0c3f2",
@@ -59,9 +61,31 @@ const PRINTER_SERVICES = [
   "0000ff00-0000-1000-8000-00805f9b34fb",
   "0000ffe0-0000-1000-8000-00805f9b34fb",
   "0000ae30-0000-1000-8000-00805f9b34fb",
+  "0000fff0-0000-1000-8000-00805f9b34fb",
   "0000fee7-0000-1000-8000-00805f9b34fb",
+  "0000fee0-0000-1000-8000-00805f9b34fb",
   "0000af30-0000-1000-8000-00805f9b34fb",
 ];
+
+// Known print-data characteristic UUIDs per printer service (avoids writing bills to config/OTA/GAP characteristics).
+const PREFERRED_WRITE_CHARS: Record<string, string> = {
+  "000018f0-0000-1000-8000-00805f9b34fb": "00002af1-0000-1000-8000-00805f9b34fb",
+  "e7810a71-73ae-499d-8c15-faa9aef0c3f2": "bef8d6c9-9c21-4c9e-b632-bd58c100999f",
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455": "49535343-8841-43f4-a8d4-ecbe34729bb3",
+  "0000ff00-0000-1000-8000-00805f9b34fb": "0000ff02-0000-1000-8000-00805f9b34fb",
+  "0000ffe0-0000-1000-8000-00805f9b34fb": "0000ffe1-0000-1000-8000-00805f9b34fb",
+  "0000ae30-0000-1000-8000-00805f9b34fb": "0000ae01-0000-1000-8000-00805f9b34fb",
+  "0000fff0-0000-1000-8000-00805f9b34fb": "0000fff2-0000-1000-8000-00805f9b34fb",
+  "0000fee7-0000-1000-8000-00805f9b34fb": "0000fec7-0000-1000-8000-00805f9b34fb",
+  "0000fee0-0000-1000-8000-00805f9b34fb": "0000fee1-0000-1000-8000-00805f9b34fb",
+};
+
+const IGNORED_SERVICES = new Set([
+  "00001800-0000-1000-8000-00805f9b34fb", // Generic Access
+  "00001801-0000-1000-8000-00805f9b34fb", // Generic Attribute
+  "0000180a-0000-1000-8000-00805f9b34fb", // Device Information
+  "0000180f-0000-1000-8000-00805f9b34fb", // Battery Service
+]);
 const PRINTER_NAME_PREFIXES = ["Printer", "PRINTER", "BlueTooth", "Bluetooth", "BT", "MPT", "MTP", "PT-", "RPP", "XP-", "POS", "GOOJPRT", "Inner", "TM-", "PL", "MP", "HM-", "QS", "Thermal", "58", "80"];
 
 const STORAGE_KEY = "pos-bt-printer";
@@ -138,11 +162,45 @@ export async function refreshPrinterStatus(): Promise<PrinterStatus> {
   return status;
 }
 
+function isWritable(ch: BTCharacteristic) {
+  return Boolean(ch.properties.writeWithoutResponse || ch.properties.write);
+}
+
+function pickWritableChar(chars: BTCharacteristic[], preferredUuid?: string): BTCharacteristic | undefined {
+  if (preferredUuid) {
+    const exact = chars.find((ch) => ch.uuid?.toLowerCase() === preferredUuid && isWritable(ch));
+    if (exact) return exact;
+  }
+  return chars.find((ch) => ch.properties.writeWithoutResponse) ?? chars.find((ch) => ch.properties.write);
+}
+
 async function findWritable(server: BTServer): Promise<BTCharacteristic> {
   const services = await server.getPrimaryServices();
+  const byUuid = new Map<string, BTService>();
   for (const svc of services) {
+    const id = svc.uuid?.toLowerCase();
+    if (id) byUuid.set(id, svc);
+  }
+
+  let fallbackKnown: BTCharacteristic | undefined;
+  for (const svcUuid of PRINTER_SERVICES) {
+    const svc = byUuid.get(svcUuid);
+    if (!svc) continue;
     const chars = await svc.getCharacteristics().catch(() => [] as BTCharacteristic[]);
-    const c = chars.find((ch) => ch.properties.writeWithoutResponse) ?? chars.find((ch) => ch.properties.write);
+    const preferredUuid = PREFERRED_WRITE_CHARS[svcUuid];
+    if (preferredUuid) {
+      const exact = chars.find((ch) => ch.uuid?.toLowerCase() === preferredUuid && isWritable(ch));
+      if (exact) return exact;
+    }
+    if (!fallbackKnown) fallbackKnown = pickWritableChar(chars);
+  }
+  if (fallbackKnown) return fallbackKnown;
+
+  for (const svc of services) {
+    const id = svc.uuid?.toLowerCase() ?? "";
+    if (IGNORED_SERVICES.has(id)) continue;
+    const chars = await svc.getCharacteristics().catch(() => [] as BTCharacteristic[]);
+    const c = pickWritableChar(chars);
     if (c) return c;
   }
   throw new Error("This device doesn't look like a printer. Choose your thermal printer.");
@@ -267,13 +325,14 @@ async function sendBytes(bytes: Uint8Array): Promise<void> {
     if (!ok) throw new Error("Printer not connected. Switch it on and keep it near the phone.");
   }
   const w = writer!;
-  const CHUNK = 128;
+  // 20 bytes is the guaranteed BLE ATT payload (MTU 23 - 3); larger writes get silently dropped by some 80mm printers.
+  const CHUNK = 20;
   for (let i = 0; i < bytes.length; i += CHUNK) {
     const part = bytes.slice(i, i + CHUNK);
     if (w.properties.writeWithoutResponse && w.writeValueWithoutResponse) {
       await withTimeout(w.writeValueWithoutResponse(part), 4000);
       // Let cheap printers' small buffers drain; a longer breath every ~2 KB stops them choking on long bills.
-      await new Promise((r) => setTimeout(r, (i / CHUNK) % 16 === 15 ? 60 : 15));
+      await new Promise((r) => setTimeout(r, (i / CHUNK) % 100 === 99 ? 60 : 12));
     } else if (w.writeValueWithResponse) {
       await withTimeout(w.writeValueWithResponse(part), 4000);
     } else {
