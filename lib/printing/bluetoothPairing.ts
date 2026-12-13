@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/stores/toastStore";
 import { resumePrintingAfterConnect } from "./billFormat";
 
 /**
@@ -89,11 +90,69 @@ const IGNORED_SERVICES = new Set([
 const PRINTER_NAME_PREFIXES = ["Printer", "PRINTER", "BlueTooth", "Bluetooth", "BT", "MPT", "MTP", "PT-", "RPP", "XP-", "POS", "GOOJPRT", "Inner", "TM-", "PL", "MP", "HM-", "QS", "Thermal", "58", "80"];
 
 const STORAGE_KEY = "pos-bt-printer";
+const CLIENT_ID_KEY = "billo-printer-client-id";
+const LOCKED_MSG = "You can't connect — this printer is currently in use.";
 
 let device: BTDevice | null = null;
 let writer: BTCharacteristic | null = null;
 let status: PrinterStatus = "not-paired";
+let cachedBlockedNames: string[] = [];
 const listeners = new Set<(s: PrinterStatus, name: string | null) => void>();
+
+function getClientId(): string {
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return "billo-client";
+  }
+}
+
+/** Pre-fetches printer names owned/locked by other shops or devices so the Chrome picker can hide them without delaying tap. */
+function refreshBlockedPrinters() {
+  if (typeof fetch === "undefined") return;
+  const cid = encodeURIComponent(getClientId());
+  fetch(`/api/printers/lock?clientId=${cid}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((b: { blockedNames?: string[] } | null) => {
+      if (Array.isArray(b?.blockedNames)) cachedBlockedNames = b.blockedNames;
+    })
+    .catch(() => {});
+}
+
+async function verifyPrinterLock(deviceName: string, deviceId?: string): Promise<boolean> {
+  try {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 1200) : null;
+    const res = await fetch("/api/printers/lock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "claim", deviceName, deviceId, clientId: getClientId() }),
+      signal: controller?.signal,
+    }).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (res.status === 409) return false;
+    const body = (await res.json().catch(() => null)) as { allowed?: boolean } | null;
+    return body?.allowed !== false;
+  } catch {
+    return true; // offline / timeout: never block the shop from printing
+  }
+}
+
+function sendLockSignal(action: "lock" | "release" | "claim", deviceName?: string | null, deviceId?: string) {
+  if (!deviceName || typeof fetch === "undefined") return;
+  fetch("/api/printers/lock", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, deviceName, deviceId, clientId: getClientId() }),
+    keepalive: true,
+  }).catch(() => {});
+}
 
 function nav(): BTNavigator | null {
   return typeof navigator !== "undefined" && "bluetooth" in navigator ? (navigator as unknown as BTNavigator) : null;
@@ -150,6 +209,7 @@ export async function refreshPrinterStatus(): Promise<PrinterStatus> {
     setStatus("unsupported");
     return status;
   }
+  refreshBlockedPrinters();
   if (n.bluetooth.getAvailability && !(await n.bluetooth.getAvailability().catch(() => true))) {
     setStatus("bluetooth-off");
     return status;
@@ -209,8 +269,18 @@ async function findWritable(server: BTServer): Promise<BTCharacteristic> {
 async function connectTo(d: BTDevice): Promise<void> {
   setStatus("connecting");
   if (!d.gatt) throw new Error("This device can't be used as a printer.");
-  const server = d.gatt.connected ? d.gatt : await d.gatt.connect();
-  writer = await findWritable(server);
+  try {
+    const server = d.gatt.connected ? d.gatt : await withTimeout(d.gatt.connect(), 5000);
+    writer = await withTimeout(findWritable(server), 5000);
+  } catch (e) {
+    try {
+      d.gatt.disconnect?.();
+    } catch {
+      /* ignore */
+    }
+    writer = null;
+    throw e;
+  }
   if (device !== d) {
     d.addEventListener("gattserverdisconnected", () => {
       writer = null;
@@ -219,8 +289,10 @@ async function connectTo(d: BTDevice): Promise<void> {
     });
   }
   device = d;
-  savePrinter({ id: d.id, name: d.name || "Thermal printer" });
+  const printerName = d.name || "Thermal printer";
+  savePrinter({ id: d.id, name: printerName });
   setStatus("connected");
+  sendLockSignal("claim", printerName, d.id);
 }
 
 /** Reconnect to the remembered printer without opening the picker. Returns false if a picker is needed. */
@@ -235,6 +307,7 @@ export function reconnectSavedPrinter(): Promise<boolean> {
 async function doReconnect(): Promise<boolean> {
   const n = nav();
   const saved = getSavedPrinter();
+  refreshBlockedPrinters();
   if (!n || !saved) return false;
   if (device?.gatt?.connected && writer) return true;
   try {
@@ -266,6 +339,32 @@ function scheduleAutoReconnect(attempt = 0) {
   }, delays[attempt]);
 }
 
+async function requestPrinterDevice(bluetooth: BTNavigator["bluetooth"], showAll: boolean): Promise<BTDevice> {
+  if (showAll) {
+    return bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: PRINTER_SERVICES });
+  }
+  const baseOpts = {
+    filters: [
+      ...PRINTER_SERVICES.map((s) => ({ services: [s] })),
+      ...PRINTER_NAME_PREFIXES.map((p) => ({ namePrefix: p })),
+    ],
+    optionalServices: PRINTER_SERVICES,
+  };
+  if (cachedBlockedNames.length === 0) {
+    return bluetooth.requestDevice(baseOpts);
+  }
+  try {
+    return await bluetooth.requestDevice({
+      ...baseOpts,
+      exclusionFilters: cachedBlockedNames.map((name) => ({ name })),
+    });
+  } catch (e) {
+    // Older browsers that don't support exclusionFilters throw TypeError; fall back to standard filter + post-pick check.
+    if (e instanceof TypeError) return bluetooth.requestDevice(baseOpts);
+    throw e;
+  }
+}
+
 /**
  * Opens the browser's device picker (must be called from a tap/click).
  * `showAll` lists every nearby device in case the printer uses an unusual name.
@@ -273,17 +372,18 @@ function scheduleAutoReconnect(attempt = 0) {
 export async function choosePrinter(showAll = false): Promise<PairedBluetoothDevice> {
   const n = nav();
   if (!n) throw new Error("Bluetooth printing needs Google Chrome on Android, Windows, Mac or ChromeOS.");
-  const opts = showAll
-    ? { acceptAllDevices: true, optionalServices: PRINTER_SERVICES }
-    : {
-        filters: [
-          ...PRINTER_SERVICES.map((s) => ({ services: [s] })),
-          ...PRINTER_NAME_PREFIXES.map((p) => ({ namePrefix: p })),
-        ],
-        optionalServices: PRINTER_SERVICES,
-      };
   try {
-    const d = await n.bluetooth.requestDevice(opts);
+    const d = await requestPrinterDevice(n.bluetooth, showAll);
+    if (d.name && !(await verifyPrinterLock(d.name, d.id))) {
+      try {
+        d.gatt?.disconnect?.();
+      } catch {
+        /* ignore */
+      }
+      refreshBlockedPrinters();
+      toast.error(LOCKED_MSG);
+      throw new Error(LOCKED_MSG);
+    }
     await connectTo(d);
     // Was on "Save only"? A printer is here now, so bills print again.
     resumePrintingAfterConnect();
@@ -321,22 +421,23 @@ function resetConnection() {
 
 async function sendBytes(bytes: Uint8Array): Promise<void> {
   if (!(device?.gatt?.connected && writer)) {
-    const ok = await withTimeout(reconnectSavedPrinter(), 8000).catch(() => false);
+    const ok = await withTimeout(reconnectSavedPrinter(), 5500).catch(() => false);
     if (!ok) throw new Error("Printer not connected. Switch it on and keep it near the phone.");
   }
   const w = writer!;
-  // 20 bytes is the guaranteed BLE ATT payload (MTU 23 - 3); larger writes get silently dropped by some 80mm printers.
+  // 20 bytes is the guaranteed BLE ATT payload (MTU 23 - 3). Send 5 packets (100B) per burst so printing stays fast without dropping packets.
   const CHUNK = 20;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    const part = bytes.slice(i, i + CHUNK);
+  const totalChunks = Math.ceil(bytes.length / CHUNK);
+  for (let idx = 0; idx < totalChunks; idx++) {
+    const part = bytes.slice(idx * CHUNK, (idx + 1) * CHUNK);
     if (w.properties.writeWithoutResponse && w.writeValueWithoutResponse) {
-      await withTimeout(w.writeValueWithoutResponse(part), 4000);
-      // Let cheap printers' small buffers drain; a longer breath every ~2 KB stops them choking on long bills.
-      await new Promise((r) => setTimeout(r, (i / CHUNK) % 100 === 99 ? 60 : 12));
+      await withTimeout(w.writeValueWithoutResponse(part), 2500);
+      if (idx % 100 === 99) await new Promise((r) => setTimeout(r, 45));
+      else if (idx % 5 === 4) await new Promise((r) => setTimeout(r, 10));
     } else if (w.writeValueWithResponse) {
-      await withTimeout(w.writeValueWithResponse(part), 4000);
+      await withTimeout(w.writeValueWithResponse(part), 2500);
     } else {
-      await withTimeout(w.writeValue(part), 4000);
+      await withTimeout(w.writeValue(part), 2500);
     }
   }
 }
@@ -364,12 +465,16 @@ export function writeToPrinter(bytes: Uint8Array): Promise<void> {
   const job = printQueue.then(async () => {
     const t0 = performance.now();
     lastBytes = bytes.length;
+    const saved = getSavedPrinter();
+    const lockName = device?.name ?? saved?.name;
+    const lockId = device?.id ?? saved?.id;
+    sendLockSignal("lock", lockName, lockId);
     try {
       await sendBytes(bytes);
       reportPrint(true, performance.now() - t0, false);
     } catch (e) {
       resetConnection();
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 150));
       try {
         await sendBytes(bytes);
         reportPrint(true, performance.now() - t0, true, e instanceof Error ? e.message : String(e));
@@ -381,6 +486,8 @@ export function writeToPrinter(bytes: Uint8Array): Promise<void> {
           ? e
           : new Error("Printer is not responding. Switch it off and on, then tap Print again.");
       }
+    } finally {
+      sendLockSignal("release", lockName, lockId);
     }
   });
   printQueue = job.catch(() => undefined);

@@ -283,11 +283,11 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
     } else if (row.kind === "rule") {
       // Divider lines are drawn as a thin picture, not as "-----" letters: a picture never
       // wraps onto a second line (letters did on some printers and broke the whole bill),
-      // and it is much shorter — saves paper.
+      // and 3 pixel rows keeps it crisp while cutting ~62% of BLE bytes per divider.
       const w = Math.floor((lineW * 12) / 8) * 8;
-      const h = 8;
+      const h = 3;
       const bits = new Uint8Array((w / 8) * h);
-      const ys = row.ch === "=" ? [2, 5] : [3, 4];
+      const ys = row.ch === "=" ? [0, 2] : [1];
       for (const y of ys) for (let x = 0; x < w; x++) if (row.ch === "=" || x % 8 < 5) bits[y * (w / 8) + (x >> 3)] |= 0x80 >> (x & 7);
       pushRaster(out, w, h, bits);
     } else {
