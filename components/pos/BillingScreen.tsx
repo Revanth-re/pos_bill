@@ -65,9 +65,14 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
     (p: CartProduct): string | null => p.stallId ?? (p.categoryId ? stallsCfg.categoryStall[p.categoryId] ?? null : null),
     [stallsCfg]
   );
+  const visibleCategories = useMemo(() => {
+    if (products.length === 0) return [];
+    const used = new Set(products.map((p) => p.categoryId).filter((id): id is string => Boolean(id)));
+    return categories.filter((c) => used.has(c.id));
+  }, [categories, products]);
   const tabs = useMemo(
-    () => (stallsOn ? [...stallsCfg.stalls.map((s) => ({ id: "stall:" + s.id, name: s.name, color: s.color })), ...categories] : categories),
-    [stallsOn, stallsCfg, categories]
+    () => (stallsOn ? [...stallsCfg.stalls.map((s) => ({ id: "stall:" + s.id, name: s.name, color: s.color })), ...visibleCategories] : visibleCategories),
+    [stallsOn, stallsCfg, visibleCategories]
   );
   // Photo view (pictures, 6 per screen) or compact view (12 per screen); saved on this device.
   const [posView, setPosView] = useState<PosView>("photo");

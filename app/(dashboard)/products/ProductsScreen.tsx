@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, X, Search, Pencil, Check, FileSpreadsheet } from "lucide-react";
+import { Plus, X, Search, Pencil, Check, FileSpreadsheet, Trash2 } from "lucide-react";
 import { ExcelImportSheet } from "@/components/products/ExcelImportSheet";
 import { Button } from "@/components/ui/Button";
 import { ImagePicker } from "@/components/dashboard/ImagePicker";
@@ -67,6 +67,7 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
   const stallOf = (p: ProductRow) => (stallsOn ? stallsCfg.stalls.find((s) => s.id === (p.stallId ?? (p.categoryId ? stallsCfg.categoryStall[p.categoryId] : undefined))) ?? null : null);
   const [formOpen, setFormOpen] = useState(openNew);
   const [importOpen, setImportOpen] = useState(false);
+  const [catsOpen, setCatsOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
@@ -138,18 +139,29 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
             className="flex-1 bg-transparent py-2.5 text-base outline-none"
           />
         </div>
-        <select
-          value={categoryFilter ?? ""}
-          onChange={(e) => setCategoryFilter(e.target.value || null)}
-          className="touch-target rounded-xl border border-border bg-surface px-3 text-base"
-        >
-          <option value="">{tr("All categories")}</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex gap-2">
+          <select
+            value={categoryFilter ?? ""}
+            onChange={(e) => setCategoryFilter(e.target.value || null)}
+            className="touch-target flex-1 rounded-xl border border-border bg-surface px-3 text-base"
+          >
+            <option value="">{tr("All categories")}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setCatsOpen(true)}
+              className="touch-target shrink-0 rounded-xl border border-border bg-surface px-3 text-sm font-bold text-ink hover:border-brand"
+            >
+              {tr("Categories")}
+            </button>
+          )}
+        </div>
         {stallsOn && (
           <select value={stallFilter} onChange={(e) => setStallFilter(e.target.value)} className="touch-target rounded-xl border border-border bg-surface px-3 text-base" aria-label={tr("Stall")}>
             <option value="">{tr("All stalls")}</option>
@@ -319,6 +331,17 @@ export function ProductsScreen({ canEdit, openNew = false }: { canEdit: boolean;
           onSaved={(updated) => {
             upsertManagedProduct({ ...editingProduct, ...updated });
             setEditingProduct(null);
+          }}
+        />
+      )}
+
+      {catsOpen && (
+        <ManageCategoriesSheet
+          categories={categories}
+          products={products}
+          onClose={() => setCatsOpen(false)}
+          onRemoved={(id) => {
+            if (categoryFilter === id) setCategoryFilter(null);
           }}
         />
       )}
@@ -751,6 +774,22 @@ function StallChip({ stall }: { stall: { name: string; color: string } }) {
   );
 }
 
+async function postNewCategory(rawName: string): Promise<{ id: string; name: string } | null> {
+  const res = await fetch("/api/categories", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: rawName.trim() }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.category) {
+    throw new Error(body.error || "Unable to save the category.");
+  }
+  const cat = { id: String(body.category.id), name: String(body.category.name) };
+  useCatalogStore.getState().addCategory(cat);
+  void useCatalogStore.getState().ensurePosCatalog({ force: true });
+  return cat;
+}
+
 /** Category select with an inline "+ New" button so shops can create custom categories on the fly. */
 function CategoryPicker({
   categories,
@@ -762,7 +801,6 @@ function CategoryPicker({
   onChange: (id: string) => void;
 }) {
   const tr = useTr();
-  const addCategory = useCatalogStore((s) => s.addCategory);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -772,24 +810,15 @@ function CategoryPicker({
     if (!trimmed || saving) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/categories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: trimmed }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.category) {
-        toast.error(body.error ?? tr("Unable to save the category."));
-        return;
+      const cat = await postNewCategory(trimmed);
+      if (cat) {
+        onChange(cat.id);
+        setName("");
+        setAdding(false);
+        toast.success(tr("Category added"));
       }
-      addCategory({ id: body.category.id, name: body.category.name });
-      void useCatalogStore.getState().ensurePosCatalog({ force: true });
-      onChange(body.category.id);
-      setName("");
-      setAdding(false);
-      toast.success(tr("Category added"));
-    } catch {
-      toast.error(tr("No internet. Please try again."));
+    } catch (e) {
+      toast.error(e instanceof Error ? tr(e.message) : tr("No internet. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -848,6 +877,201 @@ function CategoryPicker({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Sheet to add, rename, or remove categories (including unused default categories). */
+function ManageCategoriesSheet({
+  categories,
+  products,
+  onClose,
+  onRemoved,
+}: {
+  categories: { id: string; name: string }[];
+  products: ProductRow[];
+  onClose: () => void;
+  onRemoved: (id: string) => void;
+}) {
+  const tr = useTr();
+  const renameCategory = useCatalogStore((s) => s.renameCategory);
+  const removeCategory = useCatalogStore((s) => s.removeCategory);
+  const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const countByCat = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of products) if (p.categoryId) m.set(p.categoryId, (m.get(p.categoryId) ?? 0) + 1);
+    return m;
+  }, [products]);
+
+  async function handleAdd() {
+    const trimmed = newName.trim();
+    if (!trimmed || adding) return;
+    setAdding(true);
+    try {
+      await postNewCategory(trimmed);
+      setNewName("");
+      toast.success(tr("Category added"));
+    } catch (e) {
+      toast.error(e instanceof Error ? tr(e.message) : tr("No internet. Please try again."));
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRename(id: string) {
+    const trimmed = editName.trim();
+    if (!trimmed || busyId) return;
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/categories/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.category) {
+        toast.error(body.error ?? tr("Unable to rename the category."));
+        return;
+      }
+      renameCategory(id, body.category.name);
+      void useCatalogStore.getState().ensurePosCatalog({ force: true });
+      setEditingId(null);
+      toast.success(tr("Category renamed"));
+    } catch {
+      toast.error(tr("No internet. Please try again."));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDelete(c: { id: string; name: string }) {
+    const count = countByCat.get(c.id) ?? 0;
+    if (count > 0 && !confirm(tr('Remove category "{name}"? Its {n} products will stay without a category.', { name: c.name, n: count }))) {
+      return;
+    }
+    setBusyId(c.id);
+    try {
+      const res = await fetch(`/api/categories/${c.id}`, { method: "DELETE" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(body.error ?? tr("Unable to remove the category."));
+        return;
+      }
+      removeCategory(c.id);
+      onRemoved(c.id);
+      void useCatalogStore.getState().ensurePosCatalog({ force: true });
+      toast.success(tr("Category removed"));
+    } catch {
+      toast.error(tr("No internet. Please try again."));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/40 backdrop-blur-[2px]">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-border bg-surface shadow-lg max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between border-b border-border p-4">
+          <h2 className="text-lg font-bold text-ink">{tr("Manage categories")}</h2>
+          <button onClick={onClose} aria-label={tr("Close")} className="touch-target rounded-full p-2 hover:bg-paper">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          <div className="flex gap-2">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleAdd();
+                }
+              }}
+              maxLength={60}
+              placeholder={tr("New category name")}
+              className="field flex-1"
+            />
+            <Button type="button" loading={adding} disabled={!newName.trim()} onClick={() => void handleAdd()}>
+              {tr("Add")}
+            </Button>
+          </div>
+
+          <p className="text-xs text-muted">{tr("Empty categories are hidden automatically on the Billing screen.")}</p>
+
+          {categories.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">{tr("No categories yet")}</p>
+          ) : (
+            <ul className="divide-y divide-border rounded-xl border border-border">
+              {categories.map((c) => {
+                const count = countByCat.get(c.id) ?? 0;
+                const isEditing = editingId === c.id;
+                const busy = busyId === c.id;
+                return (
+                  <li key={c.id} className="flex items-center gap-2 px-3 py-2.5">
+                    {isEditing ? (
+                      <>
+                        <input
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleRename(c.id);
+                            }
+                          }}
+                          maxLength={60}
+                          className="field flex-1"
+                          autoFocus
+                        />
+                        <Button type="button" size="sm" loading={busy} disabled={!editName.trim()} onClick={() => void handleRename(c.id)}>
+                          {tr("Save")}
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setEditingId(null)}>
+                          {tr("Cancel")}
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex-1 min-w-0">
+                          <p className="truncate font-semibold text-ink">{c.name}</p>
+                          <p className="text-xs text-muted">{tr("{n} items", { n: count })}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(c.id);
+                            setEditName(c.name);
+                          }}
+                          aria-label={tr("Rename")}
+                          className="touch-target rounded-lg p-2 text-muted hover:bg-paper hover:text-brand"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDelete(c)}
+                          aria-label={tr("Remove")}
+                          className="touch-target rounded-lg p-2 text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

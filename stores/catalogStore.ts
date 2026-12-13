@@ -63,6 +63,8 @@ interface CatalogState {
   upsertManagedProduct: (product: ManagedProduct) => void;
   removeManagedProduct: (id: string) => void;
   addCategory: (category: CatalogCategory) => void;
+  renameCategory: (id: string, name: string) => void;
+  removeCategory: (id: string) => void;
   patchPosStock: (productId: string, currentStock: number) => void;
 }
 
@@ -272,6 +274,23 @@ export const useCatalogStore = create<CatalogState>()(
         const { categories } = get();
         if (categories.some((c) => c.id === category.id)) return;
         set({ categories: [...categories, category] });
+      },
+
+      renameCategory: (id, name) => {
+        set({
+          categories: get().categories.map((c) => (c.id === id ? { ...c, name } : c)),
+          managedProducts: get().managedProducts.map((p) => (p.categoryId === id ? { ...p, categoryName: name } : p)),
+        });
+      },
+
+      removeCategory: (id) => {
+        set({
+          categories: get().categories.filter((c) => c.id !== id),
+          managedProducts: get().managedProducts.map((p) =>
+            p.categoryId === id ? { ...p, categoryId: null, categoryName: null } : p
+          ),
+          products: get().products.map((p) => (p.categoryId === id ? { ...p, categoryId: null } : p)),
+        });
       },
 
       patchPosStock: (productId, currentStock) => {
