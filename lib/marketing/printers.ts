@@ -51,6 +51,22 @@ export const PRINTERS: PrinterInfo[] = [
       "https://www.amazon.in/ATPOS-Bluetooth-Compatible-Wireless-Printing/dp/B07KXTLZ85?ref_=pd_ci_mcx_mh_pe_v1_hw1_im_hxwPPE_sspa_dk_det_cav_p_19_0&pd_rd_i=B07KXTLZ85&pd_rd_w=XaK9n&content-id=amzn1.sym.6206487b-ddd4-4533-af66-2b85ee12f7b5%3Aamzn1.symc.70414431-cb84-4353-b3a2-572da1d4b405&pf_rd_p=6206487b-ddd4-4533-af66-2b85ee12f7b5&pf_rd_r=J1GQB1XCHK7WMV9ZY3HQ&pd_rd_wg=RXqr7&pd_rd_r=7eeae547-a2e1-4979-8816-0739720d33f1",
   },
   {
+    slug: "atpos-at402-80mm",
+    name: "ATPOS AT-402 80mm Bluetooth Thermal Printer",
+    size: "80mm",
+    portable: false,
+    kind: "printer",
+    bestFor: "Restaurants & busy counters (80mm auto-cutter, USB + Bluetooth)",
+    photo: "/printers/atpos-at402-80mm.png",
+    tested: true,
+    checks: [
+      { label: "80mm ESC/POS with built-in auto cutter", ok: true },
+      { label: "Supports Android, iOS & Windows (Bluetooth + USB)", ok: true },
+    ],
+    amazonWebUrl:
+      "https://www.amazon.in/AT-402-Thermal-Receipt-Printer-Bluetooth/dp/B0F26NP7Y1/ref=pd_ci_mcx_mh_mcx_views_0_image?pd_rd_w=mnfBj&content-id=amzn1.sym.e8c4e9fa-b01e-4fcd-baf4-e39b1f74d04d%3Aamzn1.symc.30e3dbb4-8dd8-4bad-b7a1-a45bcdbc49b8&pf_rd_p=e8c4e9fa-b01e-4fcd-baf4-e39b1f74d04d&pf_rd_r=1RVBHMA3W3PXJ1WZCXZ8&pd_rd_wg=Zng9H&pd_rd_r=5086a76b-8457-4806-b2b5-cf396766aeaa&pd_rd_i=B09JZS1VZW&th=1",
+  },
+  {
     slug: "hoin-58mm",
     name: "HOIN 58mm Thermal Receipt Printer",
     size: "58mm",

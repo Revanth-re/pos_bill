@@ -87,7 +87,7 @@ const IGNORED_SERVICES = new Set([
   "0000180a-0000-1000-8000-00805f9b34fb", // Device Information
   "0000180f-0000-1000-8000-00805f9b34fb", // Battery Service
 ]);
-const PRINTER_NAME_PREFIXES = ["Printer", "PRINTER", "BlueTooth", "Bluetooth", "BT", "MPT", "MTP", "PT-", "RPP", "XP-", "POS", "GOOJPRT", "Inner", "TM-", "PL", "MP", "HM-", "QS", "Thermal", "58", "80"];
+const PRINTER_NAME_PREFIXES = ["Printer", "PRINTER", "BlueTooth", "Bluetooth", "BT", "MPT", "MTP", "PT-", "RPP", "XP-", "POS", "GOOJPRT", "Inner", "TM-", "PL", "MP", "HM-", "QS", "AT", "Thermal", "58", "80"];
 
 const STORAGE_KEY = "pos-bt-printer";
 const CLIENT_ID_KEY = "billo-printer-client-id";
