@@ -22,27 +22,14 @@ export function RegisterForm() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // First "Create account": we clear only the mobile number and ask again ("enter your valid number").
-  // People who typed a quick fake number usually type their real one the second time.
-  const [askedAgain, setAskedAgain] = useState(false);
 
   const {
     register,
     handleSubmit,
-    setValue,
-    setError,
-    setFocus,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   async function onSubmit(values: FormValues) {
-    if (!askedAgain) {
-      setAskedAgain(true);
-      setValue("phone", "");
-      setError("phone", { type: "manual", message: "Please enter your valid mobile number" });
-      setFocus("phone");
-      return;
-    }
     setSubmitting(true);
     setServerError(null);
 

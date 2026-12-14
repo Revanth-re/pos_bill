@@ -44,6 +44,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className={`${jakarta.variable} h-full antialiased`}>
       <head>
         <link rel="manifest" href="/manifest.json" />
+        {/* Fallback when next/font/google cannot reach Google Fonts in local dev */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         {/* Catches Chrome's install popup before the app loads. An async script is the React 19 way:

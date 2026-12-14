@@ -68,7 +68,7 @@
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
-  --font-sans: var(--font-jakarta), "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
 html {
