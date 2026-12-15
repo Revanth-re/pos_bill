@@ -7,6 +7,7 @@ import { useTr } from "@/lib/i18n/useTr";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/utils";
 import { ConnectPrinterCard } from "@/components/printing/ConnectPrinterPrompt";
+import { GetStartedCard, ExpenseLine, usePrinterSkipped, type SetupState } from "@/components/dashboard/SetupAndProfit";
 
 interface Insight {
   icon: "down" | "up" | "money" | "calendar";
@@ -34,6 +35,8 @@ export function DashboardText({
   vsYesterday = null,
   topItems = [],
   canBill = false,
+  setup = null,
+  expense = null,
 }: {
   firstName: string;
   todaySales: string;
@@ -53,6 +56,10 @@ export function DashboardText({
   vsYesterday?: number | null;
   topItems?: { name: string; qty: number }[];
   canBill?: boolean;
+  /** Owner / manager only (null for others). */
+  setup?: SetupState | null;
+  /** Only for staff who can add expenses. */
+  expense?: { todayExpenseAmount: number; todaySalesAmount: number; categories: { id: string; name: string }[]; fmt: { sales: string; expenses: string; profit: string } } | null;
 }) {
   const t = useT();
   const tr = useTr();
@@ -74,6 +81,9 @@ export function DashboardText({
       localStorage.setItem("billo-tip-hidden", new Date().toDateString());
     } catch {}
   };
+  const { skipped: printerSkipped, skip: skipPrinter } = usePrinterSkipped();
+  const setupOpen =
+    !!setup && printerSkipped !== null && !(setup.hasProducts && (setup.printerConnected || printerSkipped) && setup.hasExpense);
   const PAY_COLORS = ["#075E63", "#F2D21B", "#5BA8A6", "#C9A900"];
 
   return (
@@ -127,6 +137,21 @@ export function DashboardText({
         </Link>
       )}
 
+      {setupOpen && setup ? (
+        <GetStartedCard state={setup} printerSkipped={!!printerSkipped} onSkipPrinter={skipPrinter} categories={expense?.categories ?? []} showExpense={!!expense} />
+      ) : (
+        expense &&
+        printerSkipped !== null && (
+          <ExpenseLine
+            todayExpenseAmount={expense.todayExpenseAmount}
+            todaySalesAmount={expense.todaySalesAmount}
+            showProfit={canViewProfit}
+            categories={expense.categories}
+            fmt={expense.fmt}
+          />
+        )
+      )}
+
       {topItems.length > 0 && (
         <div className="card overflow-hidden" style={{ padding: 0 }}>
           <p className="border-b border-border text-sm font-extrabold text-ink" style={{ padding: "10px 16px" }}>{tr("Top items today")}</p>
@@ -151,12 +176,13 @@ export function DashboardText({
         </div>
       )}
 
-      {shopPrinterCard}
+      {/* While "Get started" is open it already covers the printer — no extra printer cards. */}
+      {!setupOpen && shopPrinterCard}
 
-      <ConnectPrinterCard />
+      {!setupOpen && <ConnectPrinterCard />}
 
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3">
-        {todayExpenses && <Kpi label="Today's expenses" value={todayExpenses} />}
+        {todayExpenses && !expense && <Kpi label="Today's expenses" value={todayExpenses} />}
         <Kpi label={t("dashboard.outstandingCredit")} value={outstandingCredit} />
         <Kpi label={t("dashboard.activeTiffin")} value={activeSubs} />
       </div>

@@ -194,7 +194,7 @@ const QUICK = [
   { key: "Current bill", icon: Zap, match: ["electricity", "current bill", "power"] },
 ] as const;
 
-function AddExpenseSheet({
+export function AddExpenseSheet({
   categories,
   stalls,
   defaultStall,

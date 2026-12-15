@@ -17,6 +17,9 @@ import { getStalls } from "@/lib/stalls/server";
 import { totalsByStall } from "@/lib/stalls/split";
 import { trPhrase } from "@/lib/i18n/phrases";
 import type { LanguageCode } from "@/lib/i18n/translations";
+import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
+import { getEntitlements } from "@/lib/subscription/service";
+import { hasFeature } from "@/lib/subscription/core";
 
 /** This moment, 24 hours ago (for "vs yesterday"). */
 function sameTimeYesterday() {
@@ -84,6 +87,18 @@ export default async function DashboardPage() {
     getMenuScope(session.businessId).then((m) => prisma.product.count({ where: { businessId: { in: m.ids } } })),
   ]);
   const canAddProducts = can(session.role, "products.edit");
+  // "Get started" card (owner / manager) and the slim expense / profit line.
+  const isManager = can(session.role, "settings.manage");
+  const canExpense =
+    can(session.role, "expenses.manage") &&
+    (!SUBSCRIPTIONS_ON || hasFeature((await getEntitlements(session.businessId)).plan, "expenses"));
+  const [printerRow, anyExpense, expenseCategories] = await Promise.all([
+    isManager ? prisma.printer.findFirst({ where: { businessId: session.businessId, isDefault: true }, select: { bluetoothDeviceName: true } }) : null,
+    isManager ? prisma.expense.count({ where: { businessId: session.businessId } }) : 0,
+    canExpense ? prisma.expenseCategory.findMany({ where: { businessId: session.businessId }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
+  ]);
+  const setup = isManager ? { hasProducts: productCount > 0, printerConnected: Boolean(printerRow?.bluetoothDeviceName), hasExpense: anyExpense > 0 || !canExpense } : null;
+  const todayExpenseAmount = Number(todayExpenses._sum.amount ?? 0);
   // Stalls: today's sales / cash / UPI per stall
   const stallsCfg = await getStalls(session.businessId);
   const byStall =
@@ -97,7 +112,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 p-4 lg:p-6">
-      {productCount === 0 && canAddProducts && <AddProductsNudge />}
+      {productCount === 0 && canAddProducts && !setup && <AddProductsNudge />}
       <DashboardText
         firstName={session.name.split(" ")[0]}
         todaySales={formatINR(todaySales)}
@@ -116,6 +131,17 @@ export default async function DashboardPage() {
         vsYesterday={vsYesterday}
         topItems={topItems}
         canBill={can(session.role, "billing.create")}
+        setup={setup}
+        expense={
+          canExpense
+            ? {
+                todayExpenseAmount,
+                todaySalesAmount: todaySales,
+                categories: expenseCategories,
+                fmt: { sales: formatINR(todaySales).replace(/\.00$/, ""), expenses: formatINR(todayExpenseAmount).replace(/\.00$/, ""), profit: formatINR(todaySales - todayExpenseAmount).replace(/\.00$/, "") },
+              }
+            : null
+        }
       />
 
       {byStall.length > 0 && (
