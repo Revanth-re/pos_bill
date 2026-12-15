@@ -15,9 +15,16 @@ import { can } from "@/lib/permissions";
 import { KitchenSettings } from "@/components/dashboard/KitchenSettings";
 import { StallsSettings } from "@/components/dashboard/StallsSettings";
 import { getStalls } from "@/lib/stalls/server";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
+import { SETTING_PAGES, type SettingKey } from "@/lib/settingsPages";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ only?: string }> }) {
   const session = await requireSession();
+  // ?only=printer etc. → just that one setting (opened from a card on the More page).
+  const onlyRaw = (await searchParams).only;
+  const only = SETTING_PAGES.some((x) => x.key === onlyRaw) ? (onlyRaw as SettingKey) : null;
+  const shows = (k: SettingKey) => !only || only === k;
   const [business, printer, kitchenStaff, stallsCfg, stallCats, stallProducts] = await Promise.all([
     prisma.business.findUniqueOrThrow({ where: { id: session.businessId } }),
     prisma.printer.findFirst({ where: { businessId: session.businessId, isDefault: true } }),
@@ -39,11 +46,21 @@ export default async function SettingsPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5 p-4 lg:p-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-ink sm:text-[28px]"><T k="settings.title" /></h1>
-        <p className="text-base text-muted">{business.name}</p>
-      </div>
+      {only ? (
+        <div>
+          <Link href="/more" className="inline-flex items-center gap-1 text-sm font-bold text-brand" style={{ minHeight: 36 }}>
+            <ChevronLeft className="h-4 w-4" /> {tr("More")}
+          </Link>
+          <h1 className="text-2xl font-extrabold text-ink">{tr(SETTING_PAGES.find((x) => x.key === only)!.label)}</h1>
+        </div>
+      ) : (
+        <div>
+          <h1 className="text-2xl font-extrabold text-ink sm:text-[28px]"><T k="settings.title" /></h1>
+          <p className="text-base text-muted">{business.name}</p>
+        </div>
+      )}
 
+      {shows("gst") && (
       <section className="card p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink"><T k="settings.taxTitle" /></h2>
         <p className="mb-4 text-sm text-muted"><T k="settings.taxSubtitle" /></p>
@@ -58,7 +75,9 @@ export default async function SettingsPage() {
           }}
         />
       </section>
+      )}
 
+      {shows("top-items") && (
       <section id="top-items" className="card p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink">{tr("Top items")}</h2>
         <p className="mb-4 text-sm text-muted">{tr("Pick the products you sell most. They open first on the Billing screen as big cards — tap and print, no searching.")}</p>
@@ -67,7 +86,9 @@ export default async function SettingsPage() {
           canEdit={can(session.role, "settings.manage")}
         />
       </section>
+      )}
 
+      {shows("bill-format") && (
       <section id="bill-format" className="card p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink">{tr("Bill format")}</h2>
         <p className="mb-4 text-sm text-muted">{tr("Pick a template, choose what shows on the bill and preview it before printing.")}</p>
@@ -79,15 +100,9 @@ export default async function SettingsPage() {
           canEdit={can(session.role, "settings.manage")}
         />
       </section>
+      )}
 
-      <section className="card p-4 sm:p-5">
-        <h2 className="mb-1 text-lg font-bold text-ink"><T k="settings.printerTitle" /></h2>
-        <p className="mb-4 text-sm text-muted"><T k="settings.printerSubtitle" /></p>
-        <PrinterSettings
-          initialType={printer?.type ?? "BROWSER"}
-        />
-      </section>
-
+      {shows("printer") && (
       <section className="card p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink"><T k="settings.bluetoothTitle" /></h2>
         <p className="mb-4 text-sm text-muted">
@@ -98,24 +113,41 @@ export default async function SettingsPage() {
           initialDeviceName={printer?.bluetoothDeviceName ?? null}
         />
       </section>
+      )}
 
+      {shows("printer") && (
+      <section className="card p-4 sm:p-5">
+        <h2 className="mb-1 text-lg font-bold text-ink"><T k="settings.printerTitle" /></h2>
+        <p className="mb-4 text-sm text-muted"><T k="settings.printerSubtitle" /></p>
+        <PrinterSettings
+          initialType={printer?.type ?? "BROWSER"}
+        />
+      </section>
+      )}
+
+      {shows("stalls") && (
       <section id="stalls" className="card scroll-mt-20 p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink">{tr("Stalls (optional)")}</h2>
         <p className="mb-4 text-sm text-muted">{tr("Run 2 or more counters from one phone — e.g. Fast Food + Juice. See sales, expenses, cash / UPI and reports for each stall.")}</p>
         <StallsSettings initialEnabled={stallsCfg.enabled} initialStalls={stallsCfg.stalls} initialCategories={stallCats} productCounts={productCounts} unassignedProducts={unassignedProducts} canEdit={can(session.role, "settings.manage")} />
       </section>
+      )}
 
+      {shows("kitchen") && (
       <section id="kitchen" className="card scroll-mt-20 p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink">{tr("Kitchen screen (optional)")}</h2>
         <p className="mb-4 text-sm text-muted">{tr("Only for shops where the cook should see orders on a phone or tablet. Most small shops can keep this off.")}</p>
         <KitchenSettings initial={business.kitchenEnabled} kitchenStaff={kitchenStaff} canEdit={can(session.role, "settings.manage")} />
       </section>
+      )}
 
+      {shows("language") && (
       <section className="card p-4 sm:p-5">
         <h2 className="mb-1 text-lg font-bold text-ink"><T k="settings.languageTitle" /></h2>
         <p className="mb-4 text-sm text-muted"><T k="settings.languageSubtitle" /></p>
         <LanguageSettings initialLanguage={business.language} />
       </section>
+      )}
     </div>
   );
 }

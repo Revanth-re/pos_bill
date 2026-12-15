@@ -31,7 +31,7 @@ export function CategoryTabs({
     if (showTop && row.current) row.current.scrollLeft = 0;
   }, [showTop]);
   return (
-    <div ref={row} className="no-select flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scroll-px-1 scrollbar-none snap-x">
+    <div ref={row} className="no-select flex gap-2 overflow-x-auto pb-1 -mx-1 pl-1 pr-6 scroll-px-1 scrollbar-none snap-x">
       {showTop && (
         <button
           onClick={() => onSelect(TOP_TAB)}
@@ -39,7 +39,7 @@ export function CategoryTabs({
             "touch-target shrink-0 snap-start rounded-xl px-4 text-sm font-semibold border transition-all duration-150",
             activeId === TOP_TAB
               ? "bg-brand text-white border-brand shadow-sm"
-              : "bg-surface text-ink-soft border-border hover:border-brand/40 hover:text-ink"
+              : "bg-brand-soft text-brand border-transparent hover:border-brand"
           )}
         >
           <span className="flex items-center gap-1">
@@ -54,7 +54,7 @@ export function CategoryTabs({
           "touch-target shrink-0 snap-start rounded-xl px-4 text-sm font-semibold border transition-all duration-150",
           activeId === null
             ? "bg-brand text-white border-brand shadow-sm"
-            : "bg-surface text-ink-soft border-border hover:border-brand/40 hover:text-ink"
+            : "bg-brand-soft text-brand border-transparent hover:border-brand"
         )}
       >
         All
@@ -67,7 +67,7 @@ export function CategoryTabs({
             "touch-target shrink-0 snap-start rounded-xl px-4 text-sm font-semibold border transition-all duration-150",
             activeId === c.id
               ? "bg-brand text-white border-brand shadow-sm"
-              : "bg-surface text-ink-soft border-border hover:border-brand/40 hover:text-ink"
+              : "bg-brand-soft text-brand border-transparent hover:border-brand"
           )}
         >
           {c.color && <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: c.color, boxShadow: "0 0 0 2px #fff" }} />}

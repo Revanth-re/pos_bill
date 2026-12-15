@@ -50,10 +50,12 @@ export function PosTile({
   const { view } = usePosActions();
   const compact = view === "compact";
   const press = useLongPress(onTap, onMenu);
-  const rows = compact ? 4 : 3;
+  const rows = 3;
+  // "₹80 – ₹140" (size groups) gets a smaller font so it never gets cut off.
+  const isRange = /[–-]/.test(price.replace(/^-/, ""));
   // Phone: exactly `rows` rows fit between the search bar and the cart bar (--pos-chrome).
   const height = compact
-    ? `clamp(96px, calc((100dvh - var(--pos-chrome, 23rem)) / ${rows}), 150px)`
+    ? undefined
     : `clamp(${big ? 120 : 112}px, calc((100dvh - var(--pos-chrome, 23rem)) / ${rows}), ${big ? 220 : 200}px)`;
   const showAlias = alias && alias.trim() && alias.trim().toLowerCase() !== title.trim().toLowerCase();
 
@@ -67,7 +69,7 @@ export function PosTile({
       >
         {qty}
       </span>
-    ) : badge ? (
+    ) : badge && !compact ? (
       <span className="bg-brand text-white" style={{ position: "absolute", top: 6, right: 6, borderRadius: 999, padding: "2px 8px", fontSize: 11, fontWeight: 800, zIndex: 2 }}>
         {badge}
       </span>
@@ -120,7 +122,7 @@ export function PosTile({
         qty > 0 && "ring-2 ring-brand"
       )}
       // 1.5px black border on every card (brand colour when the item is in the bill).
-      style={{ height, display: "flex", flexDirection: "column", border: `1.5px solid ${qty > 0 ? "var(--color-brand)" : "#1a1a1a"}`, background: out ? "#f1f1ef" : undefined }}
+      style={{ height, minHeight: compact ? 82 : undefined, display: "flex", flexDirection: "column", border: `1.5px solid ${qty > 0 ? "var(--color-brand)" : "#1a1a1a"}`, background: out ? "#f1f1ef" : undefined }}
     >
       {!compact && (
         <div style={{ position: "relative", flex: "1 1 0%", minHeight: 0, overflow: "hidden", filter: out ? "grayscale(1)" : undefined, opacity: out ? 0.5 : 1 }}>
@@ -128,20 +130,25 @@ export function PosTile({
         </div>
       )}
 
-      <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", padding: compact ? "10px 10px 8px 10px" : "6px 9px 7px", flex: compact ? "1 1 0%" : undefined, minHeight: 0 }}>
-        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 15 : 14, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: compact ? 14 : 0 }}>
+      <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", padding: compact ? "8px 9px 8px 9px" : "6px 9px 7px", flex: compact ? "1 1 0%" : undefined, minHeight: 0 }}>
+        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 14.5 : 14, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: compact && qty > 0 ? 16 : 0 }}>
           {title}
         </span>
+        {compact && badge && qty === 0 && (
+          <span className="bg-brand-soft text-brand" style={{ alignSelf: "flex-start", marginTop: 3, borderRadius: 6, padding: "1px 6px", fontSize: 10.5, fontWeight: 800 }}>
+            {badge}
+          </span>
+        )}
         {showAlias && !inBill && (
           <span className="text-muted" style={{ fontSize: 12.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {alias}
           </span>
         )}
         {/* Photo view: price and the − qty + bar share one row, so the photo keeps its size. */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? "auto" : 1 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? 4 : 1 }}>
           <span
             className="tabular"
-            style={{ fontSize: compact ? 21 : 19, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
+            style={{ fontSize: isRange ? (compact ? 14 : 15) : compact ? 19 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
           >
             {price}
           </span>

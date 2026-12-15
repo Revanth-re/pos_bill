@@ -84,15 +84,15 @@ export function DashboardText({
 
       {/* Today in one card: sales, bills, average, vs yesterday, and how customers paid */}
       <div className="relative overflow-hidden rounded-2xl bg-brand-dark text-white shadow-md" style={{ padding: "16px 18px" }}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-white/70">{t("dashboard.todaySales")}</p>
-        <p className="font-extrabold leading-tight tabular text-accent" style={{ fontSize: "clamp(2rem, 7vw, 2.6rem)" }}>{todaySales.replace(/\.00$/, "")}</p>
-        <div className="flex flex-wrap items-center text-sm text-white/90" style={{ gap: "4px 14px", marginTop: 4 }}>
+        <p className="text-white/70" style={{ fontSize: 13, fontWeight: 600 }}>{t("dashboard.todaySales")}</p>
+        <p className="leading-tight tabular text-accent" style={{ fontSize: "clamp(1.7rem, 6vw, 2rem)", fontWeight: 700, letterSpacing: "-0.01em", marginTop: 2 }}>{todaySales.replace(/\.00$/, "")}</p>
+        <div className="flex flex-wrap items-center text-white/85" style={{ gap: "4px 12px", marginTop: 4, fontSize: 13 }}>
           <span>
-            <b className="tabular">{todayOrders}</b> {tr("bills")}
+            <b className="tabular" style={{ fontWeight: 700 }}>{todayOrders}</b> {tr("bills")}
           </span>
           {avgBill && (
             <span>
-              {tr("avg")} <b className="tabular">{avgBill.replace(/\.00$/, "")}</b>
+              {tr("avg")} <b className="tabular" style={{ fontWeight: 700 }}>{avgBill.replace(/\.00$/, "")}</b>
             </span>
           )}
           {vsYesterday !== null && (
@@ -103,14 +103,14 @@ export function DashboardText({
           )}
         </div>
         {payments && payments.length > 0 && (
-          <div className="grid grid-cols-4" style={{ gap: 6, marginTop: 12 }}>
+          <div className="grid grid-cols-4" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,.14)" }}>
             {payments.map((p, i) => (
-              <div key={p.label} style={{ background: "rgba(255,255,255,.12)", borderRadius: 10, padding: "6px 8px", minWidth: 0 }}>
-                <p className="flex items-center gap-1 text-[11px] text-white/80">
+              <div key={p.label} style={{ minWidth: 0, padding: i === 0 ? "0 6px 0 0" : "0 6px 0 8px", borderLeft: i === 0 ? undefined : "1px solid rgba(255,255,255,.14)" }}>
+                <p className="flex items-center gap-1 text-white/70" style={{ fontSize: 11 }}>
                   <span style={{ width: 7, height: 7, borderRadius: 9, background: PAY_COLORS[i], flexShrink: 0 }} />
                   {p.label === "Credit" ? tr("Udhaari") : tr(p.label)}
                 </p>
-                <p className="truncate text-sm font-extrabold tabular">{p.value.replace(/\.00$/, "")}</p>
+                <p className="truncate tabular" style={{ fontSize: 14, fontWeight: 700 }}>{p.value.replace(/\.00$/, "")}</p>
               </div>
             ))}
           </div>

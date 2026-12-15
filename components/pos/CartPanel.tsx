@@ -230,7 +230,7 @@ export function CartPanel({
 
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
             <span className="text-sm font-bold text-ink-soft">{t("pos.total")}</span>
-            <span className="tabular font-extrabold text-ink" style={{ fontSize: 28, lineHeight: 1.1 }}>{formatINR(estimatedTotal)}</span>
+            <span className="tabular font-extrabold text-ink" style={{ fontSize: 28, lineHeight: 1.1 }}>{formatINR(estimatedTotal).replace(/\.00$/, "")}</span>
           </div>
           {totals.discountTotal > 0 && (
             <p className="-mt-2 text-right text-xs font-semibold text-success tabular">{tr("Discount −{amount} applied", { amount: formatINR(totals.discountTotal) })}</p>
@@ -249,7 +249,7 @@ export function CartPanel({
                 onClick={onKitchen}
                 disabled={printing}
                 className="flex items-center justify-center gap-2 rounded-xl text-sm font-extrabold active:scale-[.98] disabled:opacity-60"
-                style={{ flex: 1, minHeight: 48, background: "var(--brand-soft)", color: "var(--brand-deep)", border: "1.5px solid var(--brand)" }}
+                style={{ flex: 1, minHeight: 42, background: "var(--brand-soft)", color: "var(--brand-deep)", border: "1.5px solid var(--brand)" }}
               >
                 <ChefHat className="h-5 w-5" />
                 {table ? tr("Send new items") : tr("Kitchen · pay later")}
@@ -258,8 +258,8 @@ export function CartPanel({
               <button
                 type="button"
                 onClick={onHold}
-                className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface text-sm font-extrabold text-ink active:scale-[.98]"
-                style={{ flex: 1, minHeight: 48 }}
+                className="flex items-center justify-center gap-2 rounded-xl text-sm font-extrabold active:scale-[.98]"
+                style={{ flex: 1, minHeight: 42, background: "var(--brand-soft)", color: "var(--brand-deep)" }}
               >
                 <PauseCircle className="h-5 w-5" /> {t("pos.holdBill")}
               </button>
@@ -267,8 +267,8 @@ export function CartPanel({
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface text-sm font-extrabold text-ink active:scale-[.98]"
-              style={{ flex: 1, minHeight: 48 }}
+              className="flex items-center justify-center gap-2 rounded-xl text-sm font-extrabold active:scale-[.98]"
+              style={{ flex: 1, minHeight: 42, background: "var(--brand-soft)", color: "var(--brand-deep)" }}
             >
               <MoreHorizontal className="h-5 w-5" /> {tr("More options")}
             </button>

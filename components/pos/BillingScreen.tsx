@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { ChefHat, PauseCircle, ChevronUp, Plus, ChevronLeft, Star, CheckCircle2, MessageCircle, X, Image as ImageIcon, LayoutGrid, Printer } from "lucide-react";
+import { ChefHat, PauseCircle, ChevronUp, Plus, ChevronLeft, Star, Check, MessageCircle, Image as ImageIcon, LayoutGrid, Printer } from "lucide-react";
 import { PrinterNudgeButton } from "@/components/printing/ConnectPrinterPrompt";
 import { loadPosView, savePosView, type PosView } from "@/lib/pos/tileLook";
 import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
@@ -158,8 +158,18 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
   const showSaved = (data: ReceiptData) => {
     window.clearTimeout(savedTimer.current);
     setSavedBar(data);
-    savedTimer.current = window.setTimeout(() => setSavedBar(null), 9000);
+    savedTimer.current = window.setTimeout(() => setSavedBar(null), 6000);
   };
+  // The "Bill saved" bar sits where the cart bar lives — the first item of the next bill brings the cart bar back.
+  useEffect(() => {
+    if (!savedBar) return;
+    return useCartStore.subscribe((st) => {
+      if (st.lines.length > 0) {
+        window.clearTimeout(savedTimer.current);
+        setSavedBar(null);
+      }
+    });
+  }, [savedBar]);
   /** The shop's very first bill: ask once "Save only or Connect printer?" (bill is already saved). */
   const [firstChoice, setFirstChoice] = useState<{ data: ReceiptData; offline: boolean } | null>(null);
   const isFirstBill = (inv: unknown) => Boolean((inv as { firstBill?: boolean } | undefined)?.firstBill) && !firstChoiceDone();
@@ -455,8 +465,6 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
     setReceipt({ data, offline });
   }
 
-  const savedText = (data: ReceiptData) =>
-    data.tokenNumber ? tr("Bill saved · Token {n} · {amount}", { n: data.tokenNumber, amount: formatINR(data.grandTotal) }) : tr("Bill saved · {amount}", { amount: formatINR(data.grandTotal) });
 
   /**
    * One-tap bill: saves with the whole amount on Cash or UPI, then prints (or just saves —
@@ -568,7 +576,8 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
         <div className="flex-1 overflow-y-auto px-3 pb-3 lg:px-4 lg:pb-4" style={{ ["--pos-chrome" as string]: lines.length > 0 ? "25.5rem" : "19rem" }}>
           <div className="sticky top-0 z-10 -mx-3 mb-3 bg-paper/95 px-3 pt-3 pb-1 backdrop-blur lg:-mx-4 lg:px-4">
             <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
+              {/* Soft fade at the right edge so a chip under the view switch looks "scroll for more", not cut off. */}
+              <div className="min-w-0 flex-1" style={{ WebkitMaskImage: "linear-gradient(90deg,#000 calc(100% - 22px),transparent)", maskImage: "linear-gradient(90deg,#000 calc(100% - 22px),transparent)" }}>
                 <CategoryTabs
                   categories={tabs}
                   activeId={activeCategory}
@@ -776,29 +785,34 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
       {savedBar && (
         <div
           role="status"
-          className="toast-enter fixed z-[55] rounded-2xl bg-ink text-white shadow-lg"
-          style={{ left: 12, right: 12, top: "calc(env(safe-area-inset-top) + 12px)", maxWidth: 460, margin: "0 auto", display: "flex", alignItems: "center", gap: 10, padding: "8px 8px 8px 14px" }}
+          className="toast-enter fixed z-[45] rounded-2xl bg-brand-dark text-white shadow-lg md:bottom-5!"
+          // Same place and size as the cart bar (no printer shops only), so nothing covers the search box or items.
+          style={{ left: 12, right: 12, bottom: "calc(5.4rem + env(safe-area-inset-bottom))", maxWidth: 460, margin: "0 auto", display: "flex", alignItems: "center", gap: 8, padding: 6, minHeight: 68 }}
         >
-          <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: "#4ADE80" }} />
-          <span className="text-sm font-semibold" style={{ flex: 1, minWidth: 0 }}>{savedText(savedBar)}</span>
+          <span className="flex shrink-0 items-center justify-center rounded-full" style={{ width: 34, height: 34, marginLeft: 4, background: "#1DA851" }}>
+            <Check className="h-5 w-5" strokeWidth={3} />
+          </span>
+          <span style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>
+            <span className="block font-extrabold" style={{ fontSize: 15 }}>{tr("Bill saved")}</span>
+            <span className="block truncate tabular text-white/75" style={{ fontSize: 12 }}>
+              {[savedBar.tokenNumber ? tr("Token {n}", { n: savedBar.tokenNumber }) : null, formatINR(savedBar.grandTotal).replace(/\.00$/, "")].filter(Boolean).join(" · ")}
+            </span>
+          </span>
           <button
             onClick={() => { window.clearTimeout(savedTimer.current); setReceipt({ data: savedBar, offline: !savedBar.invoiceId }); setSavedBar(null); }}
             aria-label={tr("Print this bill")}
             title={tr("Print this bill")}
-            className="font-bold text-white"
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 40, minWidth: 40, borderRadius: 10, background: "rgba(255,255,255,.14)", flexShrink: 0 }}
+            className="text-white active:scale-95"
+            style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 52, width: 50, borderRadius: 12, background: "rgba(255,255,255,.12)", flexShrink: 0 }}
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-5 w-5" />
           </button>
           <button
             onClick={() => { window.clearTimeout(savedTimer.current); setShareBill(savedBar); setSavedBar(null); }}
-            className="font-bold text-white"
-            style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 40, padding: "0 12px", borderRadius: 10, background: "#1DA851", flexShrink: 0 }}
+            className="font-extrabold text-white active:scale-95"
+            style={{ display: "flex", alignItems: "center", gap: 6, height: 52, padding: "0 14px", borderRadius: 12, background: "#1DA851", flexShrink: 0, fontSize: 14 }}
           >
-            <MessageCircle className="h-4 w-4" /> {tr("WhatsApp")}
-          </button>
-          <button onClick={() => setSavedBar(null)} aria-label={tr("Close")} style={{ padding: 6, flexShrink: 0 }}>
-            <X className="h-4 w-4" />
+            <MessageCircle className="h-5 w-5" /> {tr("WhatsApp")}
           </button>
         </div>
       )}
@@ -949,14 +963,14 @@ function ViewSwitch({ view, onChange }: { view: PosView; onChange: (v: PosView) 
         aria-label={label}
         aria-pressed={on}
         title={label}
-        style={{ width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: on ? "var(--color-brand)" : "var(--color-surface)", color: on ? "#fff" : "var(--color-ink-soft)" }}
+        style={{ width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", background: on ? "var(--color-brand)" : "var(--color-surface)", color: on ? "#fff" : "var(--color-brand)" }}
       >
         <Icon style={{ width: 18, height: 18 }} />
       </button>
     );
   };
   return (
-    <div className="border border-border shadow-sm" style={{ display: "flex", borderRadius: 12, overflow: "hidden", flexShrink: 0 }} role="group" aria-label={tr("Tile view")}>
+    <div className="shadow-sm" style={{ display: "flex", border: "1.5px solid var(--color-brand)", borderRadius: 12, overflow: "hidden", flexShrink: 0 }} role="group" aria-label={tr("Tile view")}>
       {btn("photo", tr("Photo view"), ImageIcon)}
       {btn("compact", tr("Compact view"), LayoutGrid)}
     </div>
