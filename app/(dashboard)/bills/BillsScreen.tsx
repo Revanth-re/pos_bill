@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Search, X, Printer, Download, Ban, RotateCcw, ChevronLeft, ChevronRight, ReceiptText, History, MessageCircle } from "lucide-react";
+import { CalendarDays, Search, X, Printer, Download, Ban, RotateCcw, ChevronLeft, ChevronRight, ReceiptText, History, MessageCircle } from "lucide-react";
 import { ShareBillSheet } from "@/components/pos/ShareBillSheet";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -85,6 +85,8 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
   const [method, setMethod] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  // India-time "today" for the date chips (read once, not on every render).
+  const [nowMs] = useState(() => Date.now());
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ bills: BillRow[]; total: number; pageSize: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -173,9 +175,72 @@ export function BillsScreen({ canVoid, seeAll }: { canVoid: boolean; seeAll: boo
             <option value="CARD">{tr("Card")}</option>
             <option value="CREDIT">{tr("Credit")}</option>
           </select>
-          <input type="date" value={from} onChange={(e) => withReset(setFrom)(e.target.value)} className="field min-h-11" aria-label={tr("From date")} />
-          <input type="date" value={to} onChange={(e) => withReset(setTo)(e.target.value)} className="field min-h-11" aria-label={tr("To date")} />
         </div>
+
+        {/* Dates: quick chips first; the From / To boxes are labelled (an empty Android date box shows nothing). */}
+        {(() => {
+          const day = (n: number) => new Date(nowMs + 330 * 60_000 - n * 86_400_000).toISOString().slice(0, 10);
+          const today = day(0);
+          const quick = [
+            { label: tr("Any date"), f: "", t: "" },
+            { label: tr("Today"), f: today, t: today },
+            { label: tr("Yesterday"), f: day(1), t: day(1) },
+            { label: tr("7 days"), f: day(6), t: today },
+            { label: tr("30 days"), f: day(29), t: today },
+          ];
+          const setRange = (f: string, t: string) => {
+            setFrom(f);
+            setTo(t);
+            setPage(1);
+          };
+          const dateBox = (label: string, value: string, onChange: (v: string) => void, min?: string) => (
+            <label className="block" style={{ minWidth: 0 }}>
+              <span className="text-xs font-bold text-ink-soft">{label}</span>
+              <span className="relative block" style={{ marginTop: 4 }}>
+                <input
+                  type="date"
+                  value={value}
+                  min={min}
+                  max={today}
+                  onChange={(e) => onChange(e.target.value)}
+                  className={cn("peer field date-box min-h-11", !value && "date-empty")}
+                  style={{ paddingRight: "2.5rem" }}
+                  aria-label={label}
+                />
+                {!value && (
+                  <span className="pointer-events-none absolute text-muted peer-focus:hidden" style={{ left: 14, top: "50%", transform: "translateY(-50%)", fontSize: 15 }}>
+                    {tr("Select date")}
+                  </span>
+                )}
+                <CalendarDays className="pointer-events-none absolute text-muted" style={{ right: 12, top: "50%", transform: "translateY(-50%)", width: 18, height: 18 }} />
+              </span>
+            </label>
+          );
+          return (
+            <div>
+              <div className="flex gap-1.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+                {quick.map((c) => {
+                  const on = from === c.f && to === c.t;
+                  return (
+                    <button
+                      key={c.label}
+                      type="button"
+                      onClick={() => setRange(c.f, c.t)}
+                      className={cn("shrink-0 whitespace-nowrap rounded-full border text-sm font-semibold", on ? "border-brand bg-brand text-white" : "border-border bg-surface text-ink-soft")}
+                      style={{ minHeight: 36, padding: "0 14px" }}
+                    >
+                      {c.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2" style={{ marginTop: 10 }}>
+                {dateBox(tr("From date"), from, withReset(setFrom))}
+                {dateBox(tr("To date"), to, withReset(setTo), from || undefined)}
+              </div>
+            </div>
+          );
+        })()}
         {hasFilters && (
           <button
             onClick={() => { setQ(""); setDebouncedQ(""); setStatus(""); setMethod(""); setFrom(""); setTo(""); setPage(1); }}

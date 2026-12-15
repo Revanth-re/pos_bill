@@ -11,9 +11,16 @@ function resolveRange(searchParams: URLSearchParams): { start: Date; end: Date }
   const end = istDayEnd();
 
   if (range === "custom") {
-    const s = searchParams.get("start");
-    const e = searchParams.get("end");
-    return { start: s ? istStartOfDateString(s) : istDayStart(), end: e ? istEndOfDateString(e) : end };
+    const ok = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    const s = ok(searchParams.get("start"));
+    const e = ok(searchParams.get("end"));
+    let start = s ? istStartOfDateString(s) : istDayStart();
+    let stop = e ? istEndOfDateString(e) : end;
+    if (start > stop) [start, stop] = [new Date(stop.getTime() - 86_400_000 + 1), new Date(start.getTime() + 86_400_000 - 1)];
+    // Keep one report to at most ~2 years so a mistaken date can't load everything.
+    const MAX = 731 * 86_400_000;
+    if (stop.getTime() - start.getTime() > MAX) start = new Date(stop.getTime() - MAX);
+    return { start, end: stop };
   }
   if (range === "yesterday") return { start: istDaysAgoStart(1), end: new Date(istDayStart().getTime() - 1) };
   if (range === "week") return { start: istDaysAgoStart(7), end };

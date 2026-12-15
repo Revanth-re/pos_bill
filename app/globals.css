@@ -226,3 +226,21 @@ table { width: 100%; }
 /* Customer token screen: a just-ready token flashes a few times. */
 @keyframes billo-token-flash { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(134, 239, 172, 0); } 50% { transform: scale(1.05); box-shadow: 0 0 0 8px rgba(134, 239, 172, 0.45); } }
 .token-flash { animation: billo-token-flash 0.9s ease-in-out 5; }
+
+/* Empty date box: hide the browser's "dd/mm/yyyy" (Android shows nothing) behind our "Select date" text,
+   but show it while the box is being edited. */
+.date-empty:not(:focus) {
+  color: transparent;
+}
+/* Date box with our own calendar icon: the browser's picker button covers the whole box (tap anywhere opens it). */
+.date-box {
+  position: relative;
+}
+.date-box::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  opacity: 0;
+  cursor: pointer;
+}

@@ -8,21 +8,76 @@ import { useT } from "@/lib/i18n/LanguageProvider";
 import { useSalesCache, salesKey } from "@/stores/salesCache";
 import { useStalls } from "@/lib/stalls/client";
 import { useTr } from "@/lib/i18n/useTr";
-import { FileText, FileSpreadsheet, Loader2 } from "lucide-react";
+import { FileText, FileSpreadsheet, Loader2, CalendarDays, X } from "lucide-react";
 import { downloadFile } from "@/components/reports/download";
 
-type RangeKey = "today" | "yesterday" | "week" | "month";
+type RangeKey = "today" | "yesterday" | "week" | "month" | "lastMonth" | "m3" | "m6" | "year" | "custom";
+
+/** India-time "YYYY-MM-DD" helpers (the phone may be on another time zone). */
+const IST_MS = 330 * 60_000;
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const istToday = () => new Date(Date.now() + IST_MS); // a UTC Date whose UTC fields are India's date
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+/** Same day n months back (clamped to the month's last day), as a UTC-fields date. */
+function monthsBack(d: Date, n: number) {
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() - n;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), last)));
+}
+
+/** From / to dates (India time) for a range. Week starts Monday; months are calendar months. */
+function rangeDates(r: RangeKey, custom: { from: string; to: string }): [string, string] {
+  const t = istToday();
+  const today = ymd(t);
+  switch (r) {
+    case "today":
+      return [today, today];
+    case "yesterday": {
+      const y = ymd(addDays(t, -1));
+      return [y, y];
+    }
+    case "week":
+      return [ymd(addDays(t, -((t.getUTCDay() + 6) % 7))), today];
+    case "month":
+      return [ymd(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1))), today];
+    case "lastMonth":
+      return [ymd(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1))), ymd(new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 0)))];
+    case "m3":
+      return [ymd(addDays(monthsBack(t, 3), 1)), today];
+    case "m6":
+      return [ymd(addDays(monthsBack(t, 6), 1)), today];
+    case "year":
+      return [`${t.getUTCFullYear()}-01-01`, today];
+    case "custom":
+      return [custom.from, custom.to];
+  }
+}
+
+/** "1 Dec – 15 Dec 2026" */
+function prettyRange(from: string, to: string) {
+  const f = (v: string, year: boolean) =>
+    new Date(`${v}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+  if (from === to) return f(from, true);
+  return `${f(from, from.slice(0, 4) !== to.slice(0, 4))} – ${f(to, true)}`;
+}
 
 export function SalesScreen() {
   const t = useT();
   const tr = useTr();
   const [range, setRange] = useState<RangeKey>("today");
+  const [custom, setCustom] = useState(() => {
+    const t = ymd(istToday());
+    return { from: t, to: t };
+  });
+  const [customOpen, setCustomOpen] = useState(false);
   // Stalls: All stalls / one stall
   const stallsCfg = useStalls();
   const stallsOn = stallsCfg.enabled && stallsCfg.stalls.length > 0;
   const [stall, setStall] = useState<string | null>(null);
   const activeStall = stallsOn ? stall : null;
-  const data = useSalesCache((s) => s.byRange[salesKey(range, activeStall)]?.data ?? null);
+  const [from, to] = rangeDates(range, custom);
+  const data = useSalesCache((s) => s.byRange[salesKey(from, to, activeStall)]?.data ?? null);
   const loading = useSalesCache((s) => s.loading);
   const ensure = useSalesCache((s) => s.ensure);
 
@@ -31,6 +86,11 @@ export function SalesScreen() {
     yesterday: t("sales.yesterday"),
     week: t("sales.thisWeek"),
     month: t("sales.thisMonth"),
+    lastMonth: tr("Last month"),
+    m3: tr("Last 3 months"),
+    m6: tr("Last 6 months"),
+    year: tr("This year"),
+    custom: tr("Custom"),
   };
   const PAYMENT_LABEL: Record<string, string> = {
     CASH: t("payment.cash"),
@@ -40,8 +100,8 @@ export function SalesScreen() {
   };
 
   useEffect(() => {
-    void ensure(range, { stall: activeStall });
-  }, [range, ensure, activeStall]);
+    void ensure(from, to, { stall: activeStall });
+  }, [from, to, ensure, activeStall]);
 
   const showBoot = !data && loading;
 
@@ -52,20 +112,44 @@ export function SalesScreen() {
         <p className="text-sm text-muted">{t("sales.subtitle")}</p>
       </div>
 
-      <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 sm:w-fit">
-        {(Object.keys(RANGE_LABEL) as RangeKey[]).map((r) => (
-          <button
-            key={r}
-            onClick={() => setRange(r)}
-            className={cn(
-              "min-h-11 rounded-lg px-4 text-sm font-semibold transition-all duration-150",
-              range === r ? "bg-brand text-white shadow-sm" : "text-ink-soft hover:text-ink"
-            )}
-          >
-            {RANGE_LABEL[r]}
-          </button>
-        ))}
+      <div>
+        {/* Sideways-scrolling period chips (Custom opens a From / To picker). */}
+        <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1" style={{ scrollbarWidth: "none" }}>
+          {(Object.keys(RANGE_LABEL) as RangeKey[]).map((r) => (
+            <button
+              key={r}
+              onClick={() => (r === "custom" ? setCustomOpen(true) : setRange(r))}
+              className={cn(
+                "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-all duration-150",
+                range === r ? "bg-brand text-white shadow-sm" : "text-ink-soft hover:text-ink"
+              )}
+            >
+              {r === "custom" && <CalendarDays className="h-4 w-4" />}
+              {RANGE_LABEL[r]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-muted">
+          <CalendarDays className="h-4 w-4" /> {prettyRange(from, to)}
+          {range === "custom" && (
+            <button type="button" onClick={() => setCustomOpen(true)} className="font-bold text-brand" style={{ marginLeft: 6 }}>
+              {tr("Change")}
+            </button>
+          )}
+        </p>
       </div>
+
+      {customOpen && (
+        <CustomRangeSheet
+          initial={range === "custom" ? custom : { from, to }}
+          onClose={() => setCustomOpen(false)}
+          onApply={(v) => {
+            setCustom(v);
+            setRange("custom");
+            setCustomOpen(false);
+          }}
+        />
+      )}
 
       {stallsOn && (
         <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 sm:w-fit">
@@ -85,7 +169,7 @@ export function SalesScreen() {
         </div>
       )}
 
-      <QuickDownloads range={range} stall={activeStall} stallName={stallsCfg.stalls.find((x) => x.id === activeStall)?.name ?? null} stallsOn={stallsOn} />
+      <QuickDownloads from={from} to={to} stall={activeStall} stallName={stallsCfg.stalls.find((x) => x.id === activeStall)?.name ?? null} stallsOn={stallsOn} />
 
       {showBoot || !data ? (
         <div className="space-y-4">
@@ -135,20 +219,35 @@ export function SalesScreen() {
             </div>
           )}
 
-          {data.dailySeries.length > 1 && (
+          {(() => {
+            // Long periods: one bar per month instead of hundreds of thin day bars.
+            const byMonth = data.dailySeries.length > 62 || (new Date(to).getTime() - new Date(from).getTime()) / 86_400_000 > 62;
+            const series = byMonth
+              ? Object.values(
+                  data.dailySeries.reduce<Record<string, { date: string; sales: number }>>((acc, d) => {
+                    const k = d.date.slice(0, 7);
+                    acc[k] = { date: k, sales: (acc[k]?.sales ?? 0) + d.sales };
+                    return acc;
+                  }, {})
+                ).sort((a, b) => a.date.localeCompare(b.date))
+              : data.dailySeries;
+            const fmt = (d: string) =>
+              byMonth ? new Date(`${d}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }) : d.slice(8) + "/" + d.slice(5, 7);
+            return series.length > 1 ? (
             <div className="border border-border bg-surface rounded-2xl shadow-sm p-4">
               <p className="mb-2 text-sm font-bold text-ink-soft">{t("sales.trend")}</p>
               <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={data.dailySeries}>
+                <BarChart data={series}>
                   <CartesianGrid vertical={false} stroke="var(--border)" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={(d) => d.slice(5)} />
+                  <XAxis dataKey="date" tick={{ fontSize: 12 }} tickFormatter={fmt} />
                   <YAxis tick={{ fontSize: 12 }} />
-                  <Tooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                  <Tooltip formatter={(v) => formatINR(Number(v ?? 0))} labelFormatter={(d) => fmt(String(d))} />
                   <Bar dataKey="sales" fill="var(--brand)" radius={[6, 6, 0, 0]} maxBarSize={48} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          )}
+            ) : null;
+          })()}
 
           <div className="border border-border bg-surface rounded-2xl shadow-sm">
             <p className="border-b border-border px-4 py-3 text-sm font-bold text-ink">{t("sales.topProducts")}</p>
@@ -247,17 +346,10 @@ function StallCards({ rows, total, onPick }: { rows: NonNullable<import("@/store
   );
 }
 
-/** India-time date (YYYY-MM-DD), `daysAgo` days before today. */
-function istDate(daysAgo = 0) {
-  return new Date(Date.now() + 330 * 60_000 - daysAgo * 86_400_000).toISOString().slice(0, 10);
-}
-
 /** PDF / Excel of what's on screen: the chosen dates and the chosen stall (or all stalls). */
-function QuickDownloads({ range, stall, stallName, stallsOn }: { range: RangeKey; stall: string | null; stallName: string | null; stallsOn: boolean }) {
+function QuickDownloads({ from, to, stall, stallName, stallsOn }: { from: string; to: string; stall: string | null; stallName: string | null; stallsOn: boolean }) {
   const tr = useTr();
   const [busy, setBusy] = useState<"pdf" | "xls" | null>(null);
-  const [from, to] =
-    range === "today" ? [istDate(), istDate()] : range === "yesterday" ? [istDate(1), istDate(1)] : range === "week" ? [istDate(7), istDate()] : [istDate(30), istDate()];
   const q = `from=${from}&to=${to}${stall ? `&stall=${encodeURIComponent(stall)}` : ""}`;
   // Excel: one stall → its day-wise sales, cash/UPI and expenses; all stalls → one row per stall.
   const xlsType = stallsOn && !stall ? "stalls" : "daily";
@@ -279,6 +371,47 @@ function QuickDownloads({ range, stall, stallName, stallsOn }: { range: RangeKey
       <button type="button" onClick={() => go("xls")} disabled={!!busy} className={btn} style={{ borderColor: "#16A34A", color: "#15803D", background: "#F0FDF4" }}>
         {busy === "xls" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} Excel
       </button>
+    </div>
+  );
+}
+
+/** Custom period: labelled From / To dates (an empty Android date box shows nothing, so labels matter). */
+function CustomRangeSheet({ initial, onApply, onClose }: { initial: { from: string; to: string }; onApply: (v: { from: string; to: string }) => void; onClose: () => void }) {
+  const tr = useTr();
+  const today = ymd(istToday());
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const bad = !from || !to || from > to;
+  const box: React.CSSProperties = { width: "100%", minHeight: 48, borderRadius: 12, border: "1.5px solid var(--border)", padding: "0 12px", fontSize: 16, background: "var(--surface)", color: "var(--ink)" };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40 sm:items-center sm:justify-center" onClick={onClose}>
+      <div className="w-full rounded-t-3xl bg-surface shadow-lg sm:max-w-sm sm:rounded-2xl" onClick={(e) => e.stopPropagation()} style={{ padding: 18 }}>
+        <div className="flex items-center" style={{ gap: 8 }}>
+          <CalendarDays className="h-5 w-5 text-brand" />
+          <p className="text-lg font-extrabold text-ink" style={{ flex: 1 }}>{tr("Custom dates")}</p>
+          <button type="button" onClick={onClose} aria-label={tr("Close")} className="rounded-full p-2 hover:bg-paper">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <label className="block text-sm font-bold text-ink-soft" style={{ marginTop: 14 }}>
+          {tr("From date")}
+          <input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} style={{ ...box, marginTop: 6 }} />
+        </label>
+        <label className="block text-sm font-bold text-ink-soft" style={{ marginTop: 12 }}>
+          {tr("To date")}
+          <input type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} style={{ ...box, marginTop: 6 }} />
+        </label>
+        {from > to && <p className="text-sm font-semibold text-danger" style={{ marginTop: 8 }}>{tr("From date must be before To date")}</p>}
+        <button
+          type="button"
+          disabled={bad}
+          onClick={() => onApply({ from, to })}
+          className="w-full rounded-xl bg-brand font-extrabold text-white disabled:opacity-50"
+          style={{ marginTop: 16, minHeight: 50 }}
+        >
+          {tr("Show sales")}
+        </button>
+      </div>
     </div>
   );
 }
