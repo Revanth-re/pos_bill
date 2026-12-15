@@ -93,7 +93,7 @@ export default async function DashboardPage() {
     can(session.role, "expenses.manage") &&
     (!SUBSCRIPTIONS_ON || hasFeature((await getEntitlements(session.businessId)).plan, "expenses"));
   const [printerRow, anyExpense, expenseCategories] = await Promise.all([
-    isManager ? prisma.printer.findFirst({ where: { businessId: session.businessId, isDefault: true }, select: { bluetoothDeviceName: true } }) : null,
+    prisma.printer.findFirst({ where: { businessId: session.businessId, bluetoothDeviceName: { not: null } }, select: { bluetoothDeviceName: true } }),
     isManager ? prisma.expense.count({ where: { businessId: session.businessId } }) : 0,
     canExpense ? prisma.expenseCategory.findMany({ where: { businessId: session.businessId }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }) : [],
   ]);
@@ -127,7 +127,7 @@ export default async function DashboardPage() {
         payments={payments}
         quickInsights={quickInsights}
         todayExpenses={formatINR(Number(todayExpenses._sum.amount ?? 0))}
-        shopPrinterCard={<ShopPrinterCard lang={lang} />}
+        shopPrinterCard={printerRow?.bluetoothDeviceName ? undefined : <ShopPrinterCard lang={lang} />}
         vsYesterday={vsYesterday}
         topItems={topItems}
         canBill={can(session.role, "billing.create")}

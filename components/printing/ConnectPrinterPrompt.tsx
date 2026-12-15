@@ -151,3 +151,9 @@ export function PrinterNudgeButton() {
     </button>
   );
 }
+
+/** Shows its children only to shops that save bills without a printer (hidden once a printer is connected). */
+export function OnlyWithoutPrinter({ children }: { children: React.ReactNode }) {
+  const need = useNeedsPrinter();
+  return need ? <>{children}</> : null;
+}

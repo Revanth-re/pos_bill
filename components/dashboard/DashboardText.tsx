@@ -6,7 +6,7 @@ import { TrendingDown, TrendingUp, IndianRupee, CalendarDays, ReceiptText, Light
 import { useTr } from "@/lib/i18n/useTr";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/utils";
-import { ConnectPrinterCard } from "@/components/printing/ConnectPrinterPrompt";
+import { ConnectPrinterCard, OnlyWithoutPrinter } from "@/components/printing/ConnectPrinterPrompt";
 import { GetStartedCard, ExpenseLine, usePrinterSkipped, type SetupState } from "@/components/dashboard/SetupAndProfit";
 
 interface Insight {
@@ -177,7 +177,8 @@ export function DashboardText({
       )}
 
       {/* While "Get started" is open it already covers the printer — no extra printer cards. */}
-      {!setupOpen && shopPrinterCard}
+      {/* "Buy a printer" card: only for shops that bill without a printer. */}
+      {!setupOpen && shopPrinterCard && <OnlyWithoutPrinter>{shopPrinterCard}</OnlyWithoutPrinter>}
 
       {!setupOpen && <ConnectPrinterCard />}
 
