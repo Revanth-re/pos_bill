@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { TrendingDown, TrendingUp, IndianRupee, CalendarDays } from "lucide-react";
+import { TrendingDown, TrendingUp, IndianRupee, CalendarDays, ReceiptText, Lightbulb, X } from "lucide-react";
+import { useTr } from "@/lib/i18n/useTr";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/utils";
 import { ConnectPrinterCard } from "@/components/printing/ConnectPrinterPrompt";
@@ -30,6 +31,9 @@ export function DashboardText({
   quickInsights = [],
   todayExpenses,
   shopPrinterCard,
+  vsYesterday = null,
+  topItems = [],
+  canBill = false,
 }: {
   firstName: string;
   todaySales: string;
@@ -45,59 +49,106 @@ export function DashboardText({
   quickInsights?: string[];
   todayExpenses?: string;
   shopPrinterCard?: ReactNode;
+  /** % change vs the same time yesterday (null = no sales yesterday). */
+  vsYesterday?: number | null;
+  topItems?: { name: string; qty: number }[];
+  canBill?: boolean;
 }) {
   const t = useT();
+  const tr = useTr();
+  // One tip at a time; closing it hides tips for the rest of the day.
+  const [tipHidden, setTipHidden] = useState(true);
+  useEffect(() => {
+    const t0 = window.setTimeout(() => {
+      try {
+        setTipHidden(localStorage.getItem("billo-tip-hidden") === new Date().toDateString());
+      } catch {
+        setTipHidden(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(t0);
+  }, []);
+  const closeTip = () => {
+    setTipHidden(true);
+    try {
+      localStorage.setItem("billo-tip-hidden", new Date().toDateString());
+    } catch {}
+  };
+  const PAY_COLORS = ["#075E63", "#F2D21B", "#5BA8A6", "#C9A900"];
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-extrabold text-ink">
-          {t("dashboard.greeting")}, {firstName}
-        </h1>
-        <p className="text-sm text-muted">{t("dashboard.subtitle")}</p>
-      </div>
+      <h1 className="text-2xl font-extrabold text-ink">
+        {t("dashboard.greeting")}, {firstName}
+      </h1>
 
-      {/* Hero metrics: understand the day in 5 seconds */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="relative overflow-hidden rounded-2xl bg-brand-dark p-5 text-white shadow-md sm:col-span-2 lg:col-span-1">
-          <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-accent/15" />
-          <p className="text-xs font-semibold uppercase tracking-wide text-white/70">{t("dashboard.todaySales")}</p>
-          <p className="mt-1 text-[clamp(1.75rem,4vw,2.4rem)] font-extrabold leading-tight tabular text-accent">{todaySales}</p>
+      {/* Today in one card: sales, bills, average, vs yesterday, and how customers paid */}
+      <div className="relative overflow-hidden rounded-2xl bg-brand-dark text-white shadow-md" style={{ padding: "16px 18px" }}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-white/70">{t("dashboard.todaySales")}</p>
+        <p className="font-extrabold leading-tight tabular text-accent" style={{ fontSize: "clamp(2rem, 7vw, 2.6rem)" }}>{todaySales.replace(/\.00$/, "")}</p>
+        <div className="flex flex-wrap items-center text-sm text-white/90" style={{ gap: "4px 14px", marginTop: 4 }}>
+          <span>
+            <b className="tabular">{todayOrders}</b> {tr("bills")}
+          </span>
+          {avgBill && (
+            <span>
+              {tr("avg")} <b className="tabular">{avgBill.replace(/\.00$/, "")}</b>
+            </span>
+          )}
+          {vsYesterday !== null && (
+            <span className="flex items-center gap-1" style={{ color: vsYesterday >= 0 ? "#9BE3C0" : "#FCA5A5" }}>
+              {vsYesterday >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
+              {tr("{n}% vs yesterday", { n: `${vsYesterday >= 0 ? "+" : ""}${vsYesterday}` })}
+            </span>
+          )}
         </div>
-        <Kpi label={t("dashboard.orders")} value={todayOrders} big />
-        <Kpi label="Average bill" value={avgBill ?? "—"} big />
-      </div>
-
-      {payments && payments.length > 0 && (
-        <div className="card p-4">
-          <div className="mb-3 flex h-2 overflow-hidden rounded-full bg-paper">
+        {payments && payments.length > 0 && (
+          <div className="grid grid-cols-4" style={{ gap: 6, marginTop: 12 }}>
             {payments.map((p, i) => (
-              <div key={p.label} style={{ width: `${p.share}%`, background: ["#075E63", "#F2D21B", "#5BA8A6", "#C9A900"][i] }} />
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {payments.map((p, i) => (
-              <div key={p.label} className="flex items-start gap-2">
-                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: ["#075E63", "#F2D21B", "#5BA8A6", "#C9A900"][i] }} />
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-muted">{p.label}</p>
-                  <p className="text-lg font-extrabold text-ink tabular">{p.value}</p>
-                </div>
+              <div key={p.label} style={{ background: "rgba(255,255,255,.12)", borderRadius: 10, padding: "6px 8px", minWidth: 0 }}>
+                <p className="flex items-center gap-1 text-[11px] text-white/80">
+                  <span style={{ width: 7, height: 7, borderRadius: 9, background: PAY_COLORS[i], flexShrink: 0 }} />
+                  {p.label === "Credit" ? tr("Udhaari") : tr(p.label)}
+                </p>
+                <p className="truncate text-sm font-extrabold tabular">{p.value.replace(/\.00$/, "")}</p>
               </div>
             ))}
           </div>
+        )}
+      </div>
+
+      {canBill && (
+        <Link
+          href="/billing"
+          className="flex items-center justify-center gap-2 rounded-2xl text-lg font-extrabold text-ink shadow-sm active:scale-[.98]"
+          style={{ minHeight: 56, background: "#F2D21B" }}
+        >
+          <ReceiptText className="h-5 w-5" /> {tr("New bill")}
+        </Link>
+      )}
+
+      {topItems.length > 0 && (
+        <div className="card overflow-hidden" style={{ padding: 0 }}>
+          <p className="border-b border-border text-sm font-extrabold text-ink" style={{ padding: "10px 16px" }}>{tr("Top items today")}</p>
+          <ul className="divide-y divide-border">
+            {topItems.map((it) => (
+              <li key={it.name} className="flex items-center justify-between gap-3" style={{ padding: "10px 16px" }}>
+                <span className="truncate font-bold text-ink">{it.name}</span>
+                <span className="shrink-0 font-extrabold text-brand tabular">{tr("{n} sold", { n: it.qty })}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      {quickInsights.length > 0 && (
-        <ul className="grid gap-2 md:grid-cols-3">
-          {quickInsights.map((line) => (
-            <li key={line} className="flex items-start gap-2 rounded-xl border border-brand/15 bg-brand-soft/60 px-3 py-2.5 text-sm font-medium text-brand-dark">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-dark" />
-              {line}
-            </li>
-          ))}
-        </ul>
+      {quickInsights.length > 0 && !tipHidden && (
+        <div className="flex items-center gap-3 rounded-xl border" style={{ background: "#FFFBEB", borderColor: "#E9D27A", padding: "10px 8px 10px 12px" }}>
+          <Lightbulb className="h-5 w-5 shrink-0" style={{ color: "#8a6d00" }} />
+          <p className="text-sm font-semibold text-ink" style={{ flex: 1 }}>{quickInsights[0]}</p>
+          <button type="button" onClick={closeTip} aria-label={tr("Close")} className="rounded-full p-1.5" style={{ color: "#8a6d00" }}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       {shopPrinterCard}

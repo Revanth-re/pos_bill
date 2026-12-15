@@ -18,6 +18,11 @@ import { totalsByStall } from "@/lib/stalls/split";
 import { trPhrase } from "@/lib/i18n/phrases";
 import type { LanguageCode } from "@/lib/i18n/translations";
 
+/** This moment, 24 hours ago (for "vs yesterday"). */
+function sameTimeYesterday() {
+  return new Date(Date.now() - 86_400_000);
+}
+
 // "Today" = India-time day (servers run in UTC).
 const startOfToday = () => istDayStart();
 
@@ -57,6 +62,22 @@ export default async function DashboardPage() {
     value: formatINR(byMethod[m]),
     share: paidTotal > 0 ? (byMethod[m] / paidTotal) * 100 : 0,
   }));
+  // Same time yesterday (India time) → "vs yesterday" on the sales card.
+  const yStart = new Date(since.getTime() - 86_400_000);
+  const yNow = sameTimeYesterday();
+  const ySales = await prisma.invoice.aggregate({
+    where: { businessId: session.businessId, createdAt: { gte: yStart, lte: yNow }, status: { notIn: ["CANCELLED", "REFUNDED"] } },
+    _sum: { grandTotal: true },
+  });
+  const yTotal = Number(ySales._sum.grandTotal ?? 0);
+  const vsYesterday = yTotal > 0 ? Math.round(((todaySales - yTotal) / yTotal) * 100) : null;
+  // Top 3 items today (by quantity).
+  const qtyByItem = new Map<string, number>();
+  for (const inv of todayInvoices) for (const it of inv.items) qtyByItem.set(it.productName, (qtyByItem.get(it.productName) ?? 0) + Number(it.quantity));
+  const topItems = [...qtyByItem.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, qty]) => ({ name, qty: Math.round(qty * 100) / 100 }));
   const [quickInsights, ratingMilestone, productCount] = await Promise.all([
     getQuickInsights(session.businessId, todayInvoices, todaySales),
     session.role === "OWNER" ? pendingRatingMilestone(session.businessId) : Promise.resolve(null),
@@ -92,6 +113,9 @@ export default async function DashboardPage() {
         quickInsights={quickInsights}
         todayExpenses={formatINR(Number(todayExpenses._sum.amount ?? 0))}
         shopPrinterCard={<ShopPrinterCard lang={lang} />}
+        vsYesterday={vsYesterday}
+        topItems={topItems}
+        canBill={can(session.role, "billing.create")}
       />
 
       {byStall.length > 0 && (

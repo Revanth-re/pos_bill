@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, MoreVertical } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { cn } from "@/lib/utils";
 import { useTr } from "@/lib/i18n/useTr";
@@ -11,7 +11,7 @@ import { useLongPress, usePosActions } from "./posActions";
  *  - photo:   picture (own or from Billo's food library), name, local name, big price.
  *             Items in the bill get a red − on the photo and a quantity badge.
  *  - compact: no photo, 12 per phone screen — name, local name, big price.
- * Both: a colour strip per category, a ⋮ button for Sold out / quantity, sold-out tiles greyed.
+ * Both: long-press opens Sold out / quantity options; items in the bill show a count badge and a − qty + bar; sold-out tiles greyed.
  * Layout-critical bits use inline styles (some arbitrary Tailwind classes don't build everywhere).
  */
 export function PosTile({
@@ -58,36 +58,50 @@ export function PosTile({
   const showAlias = alias && alias.trim() && alias.trim().toLowerCase() !== title.trim().toLowerCase();
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  const menuBtn = (
+  const qtyBadge =
+    qty > 0 ? (
+      <span
+        aria-label={tr("{n} in bill", { n: qty })}
+        className="bg-brand text-white tabular"
+        style={{ position: "absolute", top: compact ? -1 : 6, right: compact ? -1 : 6, minWidth: 26, height: 26, padding: "0 7px", borderRadius: 999, fontWeight: 900, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff", zIndex: 2 }}
+      >
+        {qty}
+      </span>
+    ) : badge ? (
+      <span className="bg-brand text-white" style={{ position: "absolute", top: 6, right: 6, borderRadius: 999, padding: "2px 8px", fontSize: 11, fontWeight: 800, zIndex: 2 }}>
+        {badge}
+      </span>
+    ) : null;
+
+  const inBill = qty > 0 && !!onMinus && !out;
+  // Big − qty + bar (replaces the small red − that used to sit on the photo).
+  const stepBtn = (label: string, onClick: () => void, icon: React.ReactNode) => (
     <button
       type="button"
       onPointerDown={stop}
       onPointerUp={stop}
       onClick={(e) => {
         e.stopPropagation();
-        onMenu();
+        onClick();
       }}
-      aria-label={tr("More options for {name}", { name: title })}
-      style={{ position: "absolute", right: 4, bottom: compact ? 4 : undefined, top: compact ? undefined : 4, width: 30, height: 30, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", background: compact ? "transparent" : "rgba(255,255,255,.92)", color: "var(--color-ink-soft, #4b5563)", zIndex: 2 }}
+      aria-label={label}
+      style={{ width: 32, height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--color-brand)", flexShrink: 0 }}
     >
-      <MoreVertical style={{ width: 18, height: 18 }} />
+      {icon}
     </button>
   );
-
-  const qtyBadge =
-    qty > 0 ? (
-      <span
-        aria-label={tr("{n} in bill", { n: qty })}
-        className="bg-brand text-white tabular"
-        style={{ position: "absolute", top: compact ? -1 : 6, right: compact ? -1 : 38, minWidth: 26, height: 26, padding: "0 7px", borderRadius: 999, fontWeight: 900, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff", zIndex: 2 }}
-      >
+  const stepper = inBill ? (
+    <div
+      className="bg-brand-soft"
+      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 30, borderRadius: 9, marginTop: compact ? 5 : 0, flexShrink: 0, width: compact ? undefined : 92 }}
+    >
+      {stepBtn(qty === 1 ? tr("Remove item") : tr("Reduce quantity"), onMinus!, <Minus style={{ width: 17, height: 17 }} strokeWidth={3} />)}
+      <span className="tabular" style={{ fontWeight: 900, fontSize: 15, color: "var(--color-brand)" }}>
         {qty}
       </span>
-    ) : badge ? (
-      <span className="bg-brand text-white" style={{ position: "absolute", top: 6, right: compact ? 6 : 38, borderRadius: 999, padding: "2px 8px", fontSize: 11, fontWeight: 800, zIndex: 2 }}>
-        {badge}
-      </span>
-    ) : null;
+      {stepBtn(tr("Add {name}", { name: title }), onTap, <Plus style={{ width: 17, height: 17 }} strokeWidth={3} />)}
+    </div>
+  ) : null;
 
   return (
     <div
@@ -115,20 +129,25 @@ export function PosTile({
       )}
 
       <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", padding: compact ? "10px 10px 8px 10px" : "6px 9px 7px", flex: compact ? "1 1 0%" : undefined, minHeight: 0 }}>
-        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 15 : 14, display: "-webkit-box", WebkitLineClamp: compact ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: compact ? 14 : 0 }}>
+        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 15 : 14, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: compact ? 14 : 0 }}>
           {title}
         </span>
-        {showAlias && (
+        {showAlias && !inBill && (
           <span className="text-muted" style={{ fontSize: 12.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {alias}
           </span>
         )}
-        <span
-          className="tabular"
-          style={{ marginTop: compact ? "auto" : 1, fontSize: compact ? 21 : 19, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined }}
-        >
-          {price}
-        </span>
+        {/* Photo view: price and the − qty + bar share one row, so the photo keeps its size. */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? "auto" : 1 }}>
+          <span
+            className="tabular"
+            style={{ fontSize: compact ? 21 : 19, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
+          >
+            {price}
+          </span>
+          {!compact && stepper}
+        </div>
+        {compact && stepper}
       </div>
 
       {out && (
@@ -143,30 +162,14 @@ export function PosTile({
       {stall && (
         <span
           className="pointer-events-none"
-          style={{ position: "absolute", left: !compact && qty > 0 && onMinus ? 46 : 6, top: 6, maxWidth: "60%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderRadius: 999, padding: "2px 8px", fontSize: 10.5, fontWeight: 800, color: "#fff", background: stall.color, zIndex: 1 }}
+          style={{ position: "absolute", left: 6, top: 6, maxWidth: "60%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", borderRadius: 999, padding: "2px 8px", fontSize: 10.5, fontWeight: 800, color: "#fff", background: stall.color, zIndex: 1 }}
         >
           {stall.name}
         </span>
       )}
 
       {qtyBadge}
-      {menuBtn}
 
-      {!compact && qty > 0 && onMinus && (
-        <button
-          type="button"
-          onPointerDown={stop}
-          onPointerUp={stop}
-          onClick={(e) => {
-            e.stopPropagation();
-            onMinus();
-          }}
-          aria-label={qty === 1 ? tr("Remove item") : tr("Reduce quantity")}
-          style={{ position: "absolute", top: 6, left: 6, width: 36, height: 36, borderRadius: 999, background: "#fff", border: "2px solid #B91C1C", color: "#B91C1C", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 6px rgba(0,0,0,.18)", zIndex: 3 }}
-        >
-          <Minus style={{ width: 20, height: 20 }} strokeWidth={3} />
-        </button>
-      )}
     </div>
   );
 }

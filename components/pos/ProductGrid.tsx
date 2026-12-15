@@ -35,7 +35,7 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
   );
 }
 
-/** Tap = add one. ⋮ or long-press = type quantity / sold out. Sold-out tiles are greyed and can't be added. */
+/** Tap = add one. Long-press (right-click on PC) = type quantity / sold out. Sold-out tiles are greyed and can't be added. */
 export function ProductTile({ product, big }: { product: CartProduct; big?: boolean }) {
   const addProduct = useCartStore((s) => s.addProduct);
   const decrementLine = useCartStore((s) => s.decrementLine);

@@ -31,7 +31,7 @@ import { cartTotals, loadTaxSettings } from "@/lib/billing/clientTotals";
 import type { BillTotals } from "@/lib/billing/calculateTotals";
 import { nextOfflineToken, recordServerToken } from "@/lib/offline/localToken";
 import type { CheckoutSuccess } from "./PaymentSheet";
-import { toast } from "@/stores/toastStore";
+import { toast, useToastStore } from "@/stores/toastStore";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import type { ReceiptData } from "@/lib/printing/types";
 import { reconnectSavedPrinter } from "@/lib/printing/bluetoothPairing";
@@ -95,6 +95,29 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
   const seedPosCatalog = useCatalogStore((s) => s.seedPosCatalog);
 
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  // One-time tip: the ⋮ button left the tiles; Sold out / options open with a long-press.
+  useEffect(() => {
+    if (products.length === 0 || useCartStore.getState().lines.length > 0) return;
+    try {
+      if (localStorage.getItem("billo-longpress-tip")) return;
+      localStorage.setItem("billo-longpress-tip", "1");
+    } catch {
+      return;
+    }
+    const tipText = tr("Tip: press and hold an item for Sold out and more options");
+    const t = window.setTimeout(() => toast.info(tipText), 1200);
+    // Close the tip as soon as the first item goes into the bill, so it never covers the cart bar.
+    const unsub = useCartStore.subscribe((st) => {
+      if (st.lines.length === 0) return;
+      const ts = useToastStore.getState();
+      ts.toasts.filter((x) => x.message === tipText).forEach((x) => ts.dismiss(x.id));
+      unsub();
+    });
+    return () => {
+      window.clearTimeout(t);
+      unsub();
+    };
+  }, [products.length, tr]);
   // Owner-picked top items (cached for instant display, refreshed in the background).
   const [topItems, setTopItems] = useState<TopItems | null>(null);
   useEffect(() => {

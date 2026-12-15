@@ -84,7 +84,15 @@ export function useLongPress(onTap: () => void, onLong: () => void, ms = 480) {
     onPointerUp: clear,
     onPointerLeave: clear,
     onPointerCancel: clear,
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      // Desktop: right-click opens the same options as a long-press on a phone.
+      if (e.button === 2 && !fired.current) {
+        clear();
+        fired.current = true;
+        onLong();
+      }
+    },
     onClick: () => {
       if (fired.current) {
         fired.current = false;
