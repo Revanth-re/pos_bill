@@ -28,7 +28,11 @@ function isLockedByOther(cfg: PrinterConfig, clientId: string, now: number) {
 
 /**
  * GET /api/printers/lock?clientId=...
- * Returns Bluetooth printer names currently owned by other shops or actively printing on another device.
+ * Returns this shop's printer name while another phone of the SAME shop is printing on it (20 s lock).
+ *
+ * Printers are never blocked across shops: Bluetooth names are not unique ("MPT-II", "BlueTooth Printer"
+ * are shared by lakhs of cheap printers), so one shop's saved printer must never lock out another shop.
+ * A printer that is really busy with another phone simply won't accept the Bluetooth connection.
  */
 export async function GET(req: Request) {
   try {
@@ -37,17 +41,15 @@ export async function GET(req: Request) {
     const now = Date.now();
 
     const rows = await prisma.printer.findMany({
-      where: { isDefault: true, bluetoothDeviceName: { not: null } },
-      select: { businessId: true, bluetoothDeviceName: true, config: true },
+      where: { businessId: session.businessId, isDefault: true, bluetoothDeviceName: { not: null } },
+      select: { bluetoothDeviceName: true, config: true },
     });
 
     const blockedNames: string[] = [];
     for (const r of rows) {
       const name = r.bluetoothDeviceName?.trim();
       if (!name) continue;
-      if (r.businessId !== session.businessId) {
-        blockedNames.push(name);
-      } else if (clientId && isLockedByOther(readCfg(r.config), clientId, now)) {
+      if (clientId && isLockedByOther(readCfg(r.config), clientId, now)) {
         blockedNames.push(name);
       }
     }
@@ -71,22 +73,6 @@ export async function POST(req: Request) {
 
     const { action, deviceName, clientId, deviceId } = parsed.data;
     const now = Date.now();
-
-    const matches = await prisma.printer.findMany({
-      where: {
-        isDefault: true,
-        bluetoothDeviceName: { equals: deviceName, mode: "insensitive" },
-      },
-      select: { id: true, businessId: true, config: true },
-    });
-
-    const otherShop = matches.find((m) => m.businessId !== session.businessId);
-    if (otherShop && action !== "release") {
-      return NextResponse.json(
-        { allowed: false, reason: "You can't connect — this printer is currently in use." },
-        { status: 409 }
-      );
-    }
 
     const mine = await prisma.printer.findFirst({
       where: { businessId: session.businessId, isDefault: true },
