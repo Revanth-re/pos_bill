@@ -6,7 +6,7 @@ import { useTr } from "@/lib/i18n/useTr";
 import { toast } from "@/stores/toastStore";
 import { formatINR } from "@/lib/utils";
 import type { ReceiptData } from "@/lib/printing/types";
-import { billMessage, waNumber, whatsappUrl } from "@/lib/printing/billMessage";
+import { billMessage, waNumber, openWhatsApp, canPickWaApp, getWaApp, setWaApp, type WaApp } from "@/lib/printing/billMessage";
 
 const WA_GREEN = "#1DA851";
 
@@ -35,6 +35,16 @@ export function ShareBillSheet({ receipt, onClose }: { receipt: ReceiptData; onC
   const [code, setCode] = useState<string | null>(null);
   const [loadingLink, setLoadingLink] = useState(!!receipt.invoiceId);
   const [pdfBusy, setPdfBusy] = useState(false);
+  // Android: send with normal WhatsApp or WhatsApp Business (remembered on this phone).
+  const [waApp, setWaAppState] = useState<WaApp | null>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => setWaAppState(canPickWaApp() ? getWaApp() : null), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  const pickApp = (a: WaApp) => {
+    setWaApp(a);
+    setWaAppState(a);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -60,7 +70,7 @@ export function ShareBillSheet({ receipt, onClose }: { receipt: ReceiptData; onC
 
   function sendText() {
     if (phoneBad) return;
-    window.open(whatsappUrl(billMessage(receipt, link), phone), "_blank", "noopener");
+    openWhatsApp(billMessage(receipt, link), phone);
     onClose();
   }
 
@@ -151,6 +161,29 @@ export function ShareBillSheet({ receipt, onClose }: { receipt: ReceiptData; onC
           </p>
         </div>
 
+        {waApp && (
+          <div style={{ padding: "12px 16px 0" }}>
+            <p className="text-sm font-semibold text-ink">{tr("Send with")}</p>
+            <div className="mt-1.5" style={{ display: "flex", gap: 8 }}>
+              {(["wa", "business"] as const).map((a) => {
+                const on = waApp === a;
+                return (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => pickApp(a)}
+                    aria-pressed={on}
+                    className="font-bold"
+                    style={{ flex: 1, minHeight: 44, borderRadius: 12, fontSize: 14, border: on ? "2px solid var(--brand)" : "1.5px solid var(--border)", background: on ? "var(--brand-soft)" : "var(--surface)", color: on ? "var(--brand)" : "var(--ink)" }}
+                  >
+                    {a === "wa" ? "WhatsApp" : "WhatsApp Business"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 16 }}>
           <button
             onClick={sendText}
@@ -159,7 +192,7 @@ export function ShareBillSheet({ receipt, onClose }: { receipt: ReceiptData; onC
             style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 52, borderRadius: 14, background: WA_GREEN, fontSize: 16 }}
           >
             {loadingLink ? <Loader2 className="h-5 w-5 animate-spin" /> : <MessageCircle className="h-5 w-5" />}
-            {tr("Send on WhatsApp")}
+            {waApp === "business" ? tr("Send on WhatsApp Business") : tr("Send on WhatsApp")}
           </button>
           {receipt.invoiceId ? (
             <button

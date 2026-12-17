@@ -33,3 +33,44 @@ export function whatsappUrl(text: string, phone?: string | null) {
   const n = phone ? waNumber(phone) : null;
   return `https://wa.me/${n ?? ""}?text=${encodeURIComponent(text)}`;
 }
+
+/* ---------- WhatsApp or WhatsApp Business (Android) ---------- */
+
+export type WaApp = "wa" | "business";
+const WA_APP_KEY = "billo-wa-app";
+
+/** Android only — iPhone doesn't let a web app choose which WhatsApp opens. */
+export function canPickWaApp(): boolean {
+  return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+}
+
+export function getWaApp(): WaApp {
+  try {
+    return localStorage.getItem(WA_APP_KEY) === "business" ? "business" : "wa";
+  } catch {
+    return "wa";
+  }
+}
+
+export function setWaApp(app: WaApp) {
+  try {
+    localStorage.setItem(WA_APP_KEY, app);
+  } catch {
+    /* storage blocked — choice just isn't remembered */
+  }
+}
+
+/**
+ * Opens the bill text in WhatsApp. With "business" on Android it opens WhatsApp Business
+ * (com.whatsapp.w4b) directly; if that app isn't installed Android falls back to the normal wa.me link.
+ */
+export function openWhatsApp(text: string, phone?: string | null) {
+  const web = whatsappUrl(text, phone);
+  if (canPickWaApp() && getWaApp() === "business") {
+    const n = phone ? waNumber(phone) : null;
+    const q = `${n ? `phone=${n}&` : ""}text=${encodeURIComponent(text)}`;
+    window.location.href = `intent://send/?${q}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+    return;
+  }
+  window.open(web, "_blank", "noopener");
+}

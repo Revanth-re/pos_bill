@@ -1,5 +1,6 @@
 "use client";
 
+import { openWhatsApp } from "@/lib/printing/billMessage";
 import { useMemo, useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -479,10 +480,8 @@ function CustomerDetailSheet({
   }
 
   function shareWhatsApp() {
-    const text = encodeURIComponent(buildStatementText(statementData()));
-    const digits = (customer.phone ?? "").replace(/\D/g, "");
-    const to = digits.length === 10 ? `91${digits}` : digits;
-    window.open(`https://wa.me/${to}?text=${text}`, "_blank");
+    // Uses the shop's WhatsApp / WhatsApp Business choice (picked when sending a bill).
+    openWhatsApp(buildStatementText(statementData()), customer.phone ?? null);
   }
 
   async function recordPayment(amount: number) {

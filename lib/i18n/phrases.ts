@@ -691,6 +691,8 @@ export const PHRASES: Record<string, Partial<Record<LanguageCode, string>>> = {
   "Today's profit": {"hi": "आज का मुनाफा", "ta": "இன்றைய லாபம்", "te": "ఈరోజు లాభం", "kn": "ಇಂದಿನ ಲಾಭ", "ml": "ഇന്നത്തെ ലാഭം", "mr": "आजचा नफा", "bn": "আজকের লাভ", "gu": "આજનો નફો", "pa": "ਅੱਜ ਦਾ ਮੁਨਾਫ਼ਾ"},
   "Today's expenses": {"hi": "आज का खर्च", "ta": "இன்றைய செலவுகள்", "te": "ఈరోజు ఖర్చులు", "kn": "ಇಂದಿನ ಖರ್ಚುಗಳು", "ml": "ഇന്നത്തെ ചെലവുകൾ", "mr": "आजचा खर्च", "bn": "আজকের খরচ", "gu": "આજનો ખર્ચ", "pa": "ਅੱਜ ਦੇ ਖਰਚੇ"},
   "{sales} − {spent} spent": {"hi": "{sales} − {spent} खर्च", "ta": "{sales} − {spent} செலவு", "te": "{sales} − {spent} ఖర్చు", "kn": "{sales} − {spent} ಖರ್ಚು", "ml": "{sales} − {spent} ചെലവ്", "mr": "{sales} − {spent} खर्च", "bn": "{sales} − {spent} খরচ", "gu": "{sales} − {spent} ખર્ચ", "pa": "{sales} − {spent} ਖਰਚ"},
+  "Send with": {"hi": "इससे भेजें", "ta": "இதில் அனுப்பு", "te": "దీనితో పంపండి", "kn": "ಇದರಲ್ಲಿ ಕಳುಹಿಸಿ", "ml": "ഇതിലൂടെ അയയ്ക്കുക", "mr": "याने पाठवा", "bn": "এটি দিয়ে পাঠান", "gu": "આનાથી મોકલો", "pa": "ਇਸ ਨਾਲ ਭੇਜੋ"},
+  "Send on WhatsApp Business": {"hi": "WhatsApp Business पर भेजें", "ta": "WhatsApp Business-ல் அனுப்பு", "te": "WhatsApp Business లో పంపండి", "kn": "WhatsApp Business ನಲ್ಲಿ ಕಳುಹಿಸಿ", "ml": "WhatsApp Business-ൽ അയയ്ക്കുക", "mr": "WhatsApp Business वर पाठवा", "bn": "WhatsApp Business-এ পাঠান", "gu": "WhatsApp Business પર મોકલો", "pa": "WhatsApp Business 'ਤੇ ਭੇਜੋ"},
 };
 
 /** Translate an English UI phrase into the chosen language. Unknown phrases stay in English. {name}-style values are filled in. */
