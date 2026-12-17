@@ -6,11 +6,29 @@ import { cn } from "@/lib/utils";
 import { useTr } from "@/lib/i18n/useTr";
 import { useLongPress, usePosActions } from "./posActions";
 
+/** Soft colours for items whose category has no colour (picked from the name, so it never changes). */
+const LETTER_COLORS = ["#B5531B", "#1F5FA8", "#3B7A2A", "#8B3FA8", "#B0306A", "#0E7A8A"];
+
+/** "Masala Dosa" → "MD", "Tea" → "TE", "Idli (2 pcs)" → "ID", "చాయ్" → "చా". */
+export function tileLetters(name: string): string {
+  const words = name.replace(/\(.*?\)/g, " ").split(/[\s\-/&+,]+/).filter((w) => /^\p{L}/u.test(w));
+  if (words.length === 0) return name.trim().slice(0, 2).toUpperCase();
+  if (words.length === 1) return Array.from(words[0]).slice(0, 2).join("").toUpperCase();
+  return (Array.from(words[0])[0] + Array.from(words[1])[0]).toUpperCase();
+}
+
+function letterColor(name: string, color: string | null): string {
+  if (color && /^#[0-9a-f]{6}$/i.test(color)) return color;
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return LETTER_COLORS[h % LETTER_COLORS.length];
+}
+
 /**
  * One billing tile, in two looks (shop picks on the Billing screen):
  *  - photo:   picture (own or from Billo's food library), name, local name, big price.
  *             Items in the bill get a red − on the photo and a quantity badge.
- *  - compact: no photo, 12 per phone screen — name, local name, big price.
+ *  - compact (grid): no photo, 9 per phone screen (3 × 3) — letters on a soft category colour, small name, price.
  * Both: long-press opens Sold out / quantity options; items in the bill show a count badge and a − qty + bar; sold-out tiles greyed.
  * Layout-critical bits use inline styles (some arbitrary Tailwind classes don't build everywhere).
  */
@@ -53,10 +71,12 @@ export function PosTile({
   const rows = 3;
   // "₹80 – ₹140" (size groups) gets a smaller font so it never gets cut off.
   const isRange = /[–-]/.test(price.replace(/^-/, ""));
-  // Phone: exactly `rows` rows fit between the search bar and the cart bar (--pos-chrome).
+  // Phone: exactly 3 rows fit between the search bar and the cart bar (--pos-chrome).
+  // Grid view has 3 columns on a phone → 9 items per screen.
   const height = compact
-    ? undefined
+    ? `clamp(104px, calc((100dvh - var(--pos-chrome, 23rem)) / 3 - 6px), 168px)`
     : `clamp(${big ? 120 : 112}px, calc((100dvh - var(--pos-chrome, 23rem)) / ${rows}), ${big ? 220 : 200}px)`;
+  const tint = letterColor(title, color);
   const showAlias = alias && alias.trim() && alias.trim().toLowerCase() !== title.trim().toLowerCase();
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -95,7 +115,7 @@ export function PosTile({
   const stepper = inBill ? (
     <div
       className="bg-brand-soft"
-      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 30, borderRadius: 9, marginTop: compact ? 5 : 0, flexShrink: 0, width: compact ? undefined : 92 }}
+      style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: compact ? 26 : 30, borderRadius: 9, marginTop: compact ? 4 : 0, flexShrink: 0, width: compact ? undefined : 92 }}
     >
       {stepBtn(qty === 1 ? tr("Remove item") : tr("Reduce quantity"), onMinus!, <Minus style={{ width: 17, height: 17 }} strokeWidth={3} />)}
       <span className="tabular" style={{ fontWeight: 900, fontSize: 15, color: "var(--color-brand)" }}>
@@ -122,37 +142,46 @@ export function PosTile({
         qty > 0 && "ring-2 ring-brand"
       )}
       // 1.5px black border on every card (brand colour when the item is in the bill).
-      style={{ height, minHeight: compact ? 82 : undefined, display: "flex", flexDirection: "column", border: `1.5px solid ${qty > 0 ? "var(--color-brand)" : "#1a1a1a"}`, background: out ? "#f1f1ef" : undefined }}
+      style={{ height, display: "flex", flexDirection: "column", border: `1.5px solid ${qty > 0 ? "var(--color-brand)" : "#1a1a1a"}`, background: out ? "#f1f1ef" : undefined }}
     >
+      {compact && (
+        // Grid view: letters on a soft colour instead of a photo.
+        <div
+          aria-hidden
+          style={{ flex: "1 1 0%", minHeight: 30, margin: "6px 6px 0", borderRadius: 11, background: `${tint}1F`, color: tint, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: inBill ? 20 : 24, letterSpacing: 0.5, filter: out ? "grayscale(1)" : undefined, opacity: out ? 0.5 : 1, overflow: "hidden" }}
+        >
+          {tileLetters(title)}
+        </div>
+      )}
       {!compact && (
         <div style={{ position: "relative", flex: "1 1 0%", minHeight: 0, overflow: "hidden", filter: out ? "grayscale(1)" : undefined, opacity: out ? 0.5 : 1 }}>
           <ProductImage src={image} width={240} height={120} sizes="(max-width: 640px) 50vw, 240px" className="absolute inset-0 h-full! w-full! object-cover" />
         </div>
       )}
 
-      <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", padding: compact ? "8px 9px 8px 9px" : "6px 9px 7px", flex: compact ? "1 1 0%" : undefined, minHeight: 0 }}>
-        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 14.5 : 14, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden", paddingRight: compact && qty > 0 ? 16 : 0 }}>
+      <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", padding: compact ? "5px 8px 7px" : "6px 9px 7px", minHeight: 0 }}>
+        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 12 : 14, fontWeight: compact ? 700 : undefined, lineHeight: compact ? 1.2 : undefined, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
           {title}
         </span>
-        {compact && badge && qty === 0 && (
-          <span className="bg-brand-soft text-brand" style={{ alignSelf: "flex-start", marginTop: 3, borderRadius: 6, padding: "1px 6px", fontSize: 10.5, fontWeight: 800 }}>
-            {badge}
-          </span>
-        )}
-        {showAlias && !inBill && (
+        {showAlias && !inBill && !compact && (
           <span className="text-muted" style={{ fontSize: 12.5, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {alias}
           </span>
         )}
         {/* Photo view: price and the − qty + bar share one row, so the photo keeps its size. */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? 4 : 1 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? 1 : 1 }}>
           <span
             className="tabular"
-            style={{ fontSize: isRange ? (compact ? 14 : 15) : compact ? 19 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
+            style={{ fontSize: isRange ? (compact ? 12.5 : 15) : compact ? 15.5 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
           >
             {price}
           </span>
           {!compact && stepper}
+          {compact && badge && qty === 0 && (
+            <span className="bg-brand-soft text-brand" style={{ borderRadius: 6, padding: "1px 5px", fontSize: 9.5, fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>
+              {badge}
+            </span>
+          )}
         </div>
         {compact && stepper}
       </div>
@@ -160,7 +189,7 @@ export function PosTile({
       {out && (
         <span
           className="pointer-events-none"
-          style={{ position: "absolute", left: compact ? 10 : "50%", top: compact ? "52%" : "32%", transform: compact ? "translateY(-50%)" : "translate(-50%,-50%)", background: "#B91C1C", color: "#fff", fontWeight: 900, fontSize: compact ? 10.5 : 12.5, letterSpacing: 0.4, borderRadius: 8, padding: compact ? "2px 6px" : "4px 9px", whiteSpace: "nowrap", zIndex: 1 }}
+          style={{ position: "absolute", left: "50%", top: compact ? "30%" : "32%", transform: "translate(-50%,-50%)", background: "#B91C1C", color: "#fff", fontWeight: 900, fontSize: compact ? 10.5 : 12.5, letterSpacing: 0.4, borderRadius: 8, padding: compact ? "2px 6px" : "4px 9px", whiteSpace: "nowrap", zIndex: 1 }}
         >
           {tr("Sold out").toUpperCase()}
         </span>
