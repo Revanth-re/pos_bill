@@ -355,7 +355,7 @@ function LineDiscountEditor({
         size="sm"
         onClick={() => {
           const n = parseFloat(amount);
-          onChange(n > 0 ? { type, value: n } : undefined);
+          onChange(n > 0 ? { type, value: type === "PERCENT" ? Math.min(n, 100) : n } : undefined);
         }}
       >
         Apply
@@ -392,7 +392,7 @@ function BillDiscountEditor({
         size="sm"
         onClick={() => {
           const n = parseFloat(amount);
-          onChange(n > 0 ? { type, value: n } : undefined);
+          onChange(n > 0 ? { type, value: type === "PERCENT" ? Math.min(n, 100) : n } : undefined);
         }}
       >
         {tr("Apply")}

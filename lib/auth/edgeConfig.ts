@@ -60,6 +60,7 @@ export const edgeAuthConfig: NextAuthConfig = {
         token.businessId = (user as unknown as { businessId: string }).businessId;
         token.businessName = (user as unknown as { businessName: string }).businessName;
         token.role = (user as unknown as { role: string }).role;
+        token.pwv = (user as unknown as { pwv?: string }).pwv;
       }
       return token;
     },
@@ -70,6 +71,7 @@ export const edgeAuthConfig: NextAuthConfig = {
         (session.user as unknown as Record<string, unknown>).businessId = token.businessId;
         (session.user as unknown as Record<string, unknown>).businessName = token.businessName;
         (session.user as unknown as Record<string, unknown>).role = token.role;
+        (session.user as unknown as Record<string, unknown>).pwv = token.pwv;
       }
       return session;
     },

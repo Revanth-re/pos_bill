@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { overLimit, clientIp, HOUR } from "@/lib/security/rateLimit";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { auth } from "@/lib/auth";
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
     if (/bot|crawl|spider|preview/i.test(req.headers.get("user-agent") ?? "")) {
       return new NextResponse(null, { status: 204 });
     }
+    // Max 30 counted clicks per hour from one internet address (stops fake click spam).
+    if (await overLimit(`aff:${clientIp(req)}`, 30, HOUR)) return new NextResponse(null, { status: 204 });
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success || !PRINTERS.some((p) => p.slug === parsed.data.slug)) {
       return NextResponse.json({ error: "Invalid" }, { status: 400 });

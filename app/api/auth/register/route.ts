@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { overLimit, clientIp, HOUR } from "@/lib/security/rateLimit";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -28,6 +29,10 @@ const DEFAULT_EXPENSE_CATEGORIES = [
 const DEFAULT_CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Beverages", "Desserts"];
 
 export async function POST(req: Request) {
+  // Stop bots creating many shops: max 5 sign-ups per hour from one internet address.
+  if (await overLimit(`signup:${clientIp(req)}`, 5, HOUR)) {
+    return NextResponse.json({ error: "Too many sign-ups from this network. Please try again in an hour." }, { status: 429 });
+  }
   try {
     const parsed = registerSchema.safeParse(await req.json());
     if (!parsed.success) {

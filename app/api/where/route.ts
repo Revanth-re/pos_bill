@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
+import { auth } from "@/lib/auth";
+import { isBilloAdmin } from "@/lib/admin";
 
-// Health check: open https://getbillo.in/api/where
+// Setup check for the Billo team: open https://getbillo.in/api/where while logged in as a Billo admin.
+// Everyone else gets "Not found" — it shows database and login details.
+// (Public uptime check: /api/health, which shows nothing.)
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
+  const session = await auth();
+  if (!isBilloAdmin(session?.user?.email)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const dbUrl = process.env.DATABASE_URL ?? "";
   let db: string;
   try {

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db/prisma";
 import { edgeAuthConfig } from "./edgeConfig";
 import { clearFailedLogins, isLoginLocked, recordFailedLogin } from "./security";
+import { passwordFingerprint } from "./liveCheck";
 
 /** Shown as "Too many wrong attempts" on the login screen. */
 class LockedSignin extends CredentialsSignin {
@@ -81,6 +82,7 @@ export const authConfig: NextAuthConfig = {
           businessId: activeStaff.businessId,
           businessName: activeStaff.business.name,
           role: activeStaff.role,
+          pwv: passwordFingerprint(user.passwordHash),
         };
       },
     }),

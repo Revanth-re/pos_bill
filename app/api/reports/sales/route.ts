@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { istDayStart, istDayEnd, istDaysAgoStart, istStartOfDateString, istEndOfDateString, istDateKey } from "@/lib/time";
 import { prisma } from "@/lib/db/prisma";
 import { requireSession, UnauthenticatedError } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { getStalls, parseStall } from "@/lib/stalls/server";
 import { forStall, totalsByStall, NO_STALL } from "@/lib/stalls/split";
 
@@ -31,6 +32,11 @@ function resolveRange(searchParams: URLSearchParams): { start: Date; end: Date }
 export async function GET(req: Request) {
   try {
     const session = await requireSession();
+    // Owner / manager: whole shop. Cashier: only their own bills. Kitchen: nothing.
+    const seeAll = can(session.role, "sales.view.all");
+    if (!seeAll && !can(session.role, "sales.view.own")) {
+      return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+    }
     const { searchParams } = new URL(req.url);
     const { start, end } = resolveRange(searchParams);
 
@@ -41,6 +47,7 @@ export async function GET(req: Request) {
         businessId: session.businessId,
         createdAt: { gte: start, lte: end },
         status: { notIn: ["CANCELLED", "REFUNDED"] },
+        ...(seeAll ? {} : { staffId: session.staffId }),
       },
       include: {
         items: true,
@@ -49,7 +56,7 @@ export async function GET(req: Request) {
       },
       orderBy: { createdAt: "asc" },
     });
-    const expenses = stallsCfg.enabled
+    const expenses = stallsCfg.enabled && seeAll
       ? await prisma.expense.findMany({ where: { businessId: session.businessId, date: { gte: start, lte: end } }, select: { amount: true, stallId: true } })
       : [];
     // Stalls: only the chosen stall's share of each bill (null = whole shop).
@@ -107,13 +114,13 @@ export async function GET(req: Request) {
       avgOrderValue,
       byProduct,
       byPayment,
-      byCashier,
+      byCashier: seeAll ? byCashier : [],
       dailySeries,
       stallsEnabled: stallsCfg.enabled,
       stalls: stallsCfg.enabled ? stallsCfg.stalls : [],
       stall: stallId,
-      byStall,
-      expensesTotal,
+      byStall: seeAll ? byStall : [],
+      expensesTotal: seeAll ? expensesTotal : 0,
     });
   } catch (err) {
     if (err instanceof UnauthenticatedError) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });

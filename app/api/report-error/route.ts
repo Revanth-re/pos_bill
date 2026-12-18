@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { overLimit, clientIp, HOUR } from "@/lib/security/rateLimit";
 import { prisma } from "@/lib/db/prisma";
 import { alertDbDown, sendAlert } from "@/lib/alerts";
 
@@ -10,6 +11,8 @@ import { alertDbDown, sendAlert } from "@/lib/alerts";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  // Public endpoint: max 20 reports per hour from one internet address.
+  if (await overLimit(`errrep:${clientIp(req)}`, 20, HOUR)) return NextResponse.json({ ok: true });
   const body = (await req.json().catch(() => ({}))) as { page?: string; digest?: string };
   const page = String(body.page ?? "").slice(0, 80);
   const digest = String(body.digest ?? "").slice(0, 40);

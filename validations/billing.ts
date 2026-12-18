@@ -8,10 +8,13 @@ import { z } from "zod";
  * cashier asked for", not "what the bill costs".
  */
 
-export const discountSchema = z.object({
-  type: z.enum(["PERCENT", "FIXED"]),
-  value: z.number().nonnegative(),
-});
+export const discountSchema = z
+  .object({
+    type: z.enum(["PERCENT", "FIXED"]),
+    value: z.number().nonnegative().max(10_000_000),
+  })
+  // A discount can never be more than 100% — otherwise one line goes negative and eats other items' prices.
+  .refine((d) => d.type !== "PERCENT" || d.value <= 100, { message: "Discount can't be more than 100%", path: ["value"] });
 
 export const cartLineSchema = z.object({
   productId: z.string().cuid(),

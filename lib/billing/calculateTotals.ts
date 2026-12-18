@@ -42,10 +42,13 @@ function applyDiscount(
   discount?: { type: "PERCENT" | "FIXED"; value: number }
 ): number {
   if (!discount) return 0;
+  // Never below 0 and never more than the amount itself (0–100%), so a line can't go negative.
+  if (amount <= 0) return 0;
   if (discount.type === "PERCENT") {
-    return round2((amount * discount.value) / 100);
+    const pct = Math.min(Math.max(discount.value, 0), 100);
+    return round2((amount * pct) / 100);
   }
-  return round2(Math.min(discount.value, amount));
+  return round2(Math.min(Math.max(discount.value, 0), amount));
 }
 
 /**

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireSession } from "@/lib/auth";
+import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { getShellBusiness } from "@/lib/data/business";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { BottomNav } from "@/components/dashboard/BottomNav";
@@ -20,7 +20,11 @@ import { PlanBanner } from "@/components/subscription/PlanBanner";
 import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const session = await requireSession();
+  // Staff disabled / password changed / role changed → clean logout instead of an error page.
+  const session = await requireSession().catch((e) => {
+    if (e instanceof UnauthenticatedError) redirect("/api/session-reset");
+    throw e;
+  });
   const business = await getShellBusiness(session.businessId);
   // Logged in with a shop that no longer exists (e.g. after a database move) → log out cleanly.
   if (!business) redirect("/api/session-reset");
