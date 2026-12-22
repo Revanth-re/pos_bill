@@ -67,8 +67,8 @@ export function PosTile({
   const tr = useTr();
   const { view, gridLook } = usePosActions();
   const compact = view === "compact";
-  // Grid view, "Names only" (shop setting, default): name + price, ~18 per phone screen, no letter box.
-  const names = compact && gridLook !== "letters";
+  // Grid view, "Names only" (shop setting; default is Letters): name + price, ~18 per phone screen, no letter box.
+  const names = compact && gridLook === "names";
   const press = useLongPress(onTap, onMenu);
   const rows = 3;
   // "₹80 – ₹140" (size groups) gets a smaller font so it never gets cut off.

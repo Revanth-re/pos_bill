@@ -126,7 +126,7 @@ async function shopSettingsGroup(businessId: string, lang: LanguageCode): Promis
         : { href: s("printer"), label: "Printer", icon: Printer, status: tr("Not connected"), tone: "warn" },
       { href: s("gst"), label: "GST & tax", icon: Percent, status: biz?.gstEnabled ? `GST ${+gst.toFixed(2)}%` : tr("GST off"), tone: biz?.gstEnabled ? "ok" : "plain" },
       { href: s("top-items"), label: "Top items", icon: Star, status: topCount ? tr("{n} picked", { n: topCount }) : tr("Not set"), tone: topCount ? "ok" : "plain" },
-      { href: s("billing-look"), label: "Billing screen look", icon: LayoutGrid, status: normalizeGridLook(cfg?.gridLook) === "letters" ? tr("Letters") : tr("Names only"), tone: "plain" },
+      { href: s("billing-look"), label: "Billing screen look", icon: LayoutGrid, status: normalizeGridLook(cfg?.gridLook) === "names" ? tr("Names only") : tr("Letters"), tone: "plain" },
       { href: s("bill-format"), label: "Bill format", icon: FileText, status: tr(TEMPLATES.find((t) => t.id === tpl)?.name ?? "Classic"), tone: "plain" },
       { href: s("stalls"), label: "Stalls", icon: Store, status: stalls.enabled ? tr("{n} stalls", { n: stalls.stalls.length }) : tr("Off"), tone: "plain" },
       { href: s("kitchen"), label: "Kitchen screen", icon: MonitorSmartphone, status: biz?.kitchenEnabled ? tr("On") : tr("Off"), tone: "plain" },

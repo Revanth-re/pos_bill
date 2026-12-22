@@ -122,7 +122,7 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
   // Owner-picked top items (cached for instant display, refreshed in the background).
   const [topItems, setTopItems] = useState<TopItems | null>(null);
   // Grid view tile look (shop setting) — cached on the phone, refreshed from the server.
-  const [gridLook, setGridLook] = useState<GridLook>("names");
+  const [gridLook, setGridLook] = useState<GridLook>("letters");
   useEffect(() => {
     const t = window.setTimeout(() => setGridLook(getCachedGridLook()), 0);
     void loadGridLook().then(setGridLook);

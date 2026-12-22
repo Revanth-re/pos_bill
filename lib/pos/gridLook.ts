@@ -1,14 +1,14 @@
 /**
  * How tiles look in the billing screen's GRID view (photo view is never affected).
- *  - "names":   name + price only, ~18 items per phone screen (default)
- *  - "letters": big letters on a soft colour, 9 items per phone screen
+ *  - "letters": big letters on a soft colour, 9 items per phone screen (default)
+ *  - "names":   name + price only, ~18 items per phone screen (turn on in Settings)
  * Shop-wide: saved in the default printer's `config` JSON (next to topItems) — no schema change.
  */
 export type GridLook = "names" | "letters";
-export const DEFAULT_GRID_LOOK: GridLook = "names";
+export const DEFAULT_GRID_LOOK: GridLook = "letters";
 
 export function normalizeGridLook(raw: unknown): GridLook {
-  return raw === "letters" ? "letters" : "names";
+  return raw === "names" ? "names" : "letters";
 }
 
 const CACHE_KEY = "billo-grid-look";

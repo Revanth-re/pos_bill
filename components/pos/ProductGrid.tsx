@@ -28,7 +28,7 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
           : "grid grid-cols-2 gap-2.5 min-[480px]:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-3"
       }
       // Names only: slightly tighter gaps so 6 rows fit.
-      style={view === "compact" && gridLook !== "letters" ? { gap: 6 } : undefined}
+      style={view === "compact" && gridLook === "names" ? { gap: 6 } : undefined}
     >
       {groupBySize(products).map((e) =>
         e.kind === "one" ? <ProductTile key={e.product.id} product={e.product} /> : <SizeGroupTile key={"g:" + e.group} group={e.group} members={e.members} />

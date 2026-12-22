@@ -45,8 +45,8 @@ export function GridLookSettings({ initial, canEdit }: { initial: GridLook; canE
   };
 
   const options: { id: GridLook; title: string; sub: string }[] = [
-    { id: "names", title: tr("Names only"), sub: tr("18 items per screen, name + price") },
     { id: "letters", title: tr("Letters"), sub: tr("9 items per screen, big letters on colour") },
+    { id: "names", title: tr("Names only"), sub: tr("18 items per screen, name + price") },
   ];
 
   return (
