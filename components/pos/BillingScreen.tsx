@@ -15,6 +15,7 @@ import { PayButton } from "./PayButton";
 import { CategoryTabs, TOP_TAB } from "./CategoryTabs";
 import { TopItemsGrid } from "./TopItemsGrid";
 import { getCachedTopItems, hasTopItems, loadTopItems, type TopItems } from "@/lib/pos/topItems";
+import { getCachedGridLook, loadGridLook, type GridLook } from "@/lib/pos/gridLook";
 import { ProductGrid } from "./ProductGrid";
 import { ProductSearch } from "./ProductSearch";
 import { CartPanel } from "./CartPanel";
@@ -120,6 +121,13 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
   }, [products.length, tr]);
   // Owner-picked top items (cached for instant display, refreshed in the background).
   const [topItems, setTopItems] = useState<TopItems | null>(null);
+  // Grid view tile look (shop setting) — cached on the phone, refreshed from the server.
+  const [gridLook, setGridLook] = useState<GridLook>("names");
+  useEffect(() => {
+    const t = window.setTimeout(() => setGridLook(getCachedGridLook()), 0);
+    void loadGridLook().then(setGridLook);
+    return () => window.clearTimeout(t);
+  }, []);
   useEffect(() => {
     const cached = getCachedTopItems();
     setTopItems(cached);
@@ -200,8 +208,9 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
       pickSize: (group: string, members: CartProduct[]) => setSizeSheet({ group, members }),
       stallOf: (p: CartProduct) => (stallsOn ? stallsCfg.stalls.find((s) => s.id === stallIdOf(p)) ?? null : null),
       view: posView,
+      gridLook,
     }),
-    [soldOutSet, stallsOn, stallsCfg, stallIdOf, posView]
+    [soldOutSet, stallsOn, stallsCfg, stallIdOf, posView, gridLook]
   );
   async function addOther({ amount, name, stallId }: OtherItem) {
     setOtherBusy(true);

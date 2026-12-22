@@ -16,6 +16,8 @@ export interface PosActions {
   stallOf?: (product: CartProduct) => { id: string; name: string; color: string } | null;
   /** Tile look chosen on the Billing screen. */
   view?: "photo" | "compact";
+  /** Grid view tile look (shop setting): names only (18 per screen) or letters (9 per screen). */
+  gridLook?: "names" | "letters";
   /** Category colour strip for a tile. */
   colorOf?: (product: CartProduct) => string | null;
 }

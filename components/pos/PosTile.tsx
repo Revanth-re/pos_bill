@@ -65,15 +65,20 @@ export function PosTile({
   onMinus?: () => void;
 }) {
   const tr = useTr();
-  const { view } = usePosActions();
+  const { view, gridLook } = usePosActions();
   const compact = view === "compact";
+  // Grid view, "Names only" (shop setting, default): name + price, ~18 per phone screen, no letter box.
+  const names = compact && gridLook !== "letters";
   const press = useLongPress(onTap, onMenu);
   const rows = 3;
   // "₹80 – ₹140" (size groups) gets a smaller font so it never gets cut off.
   const isRange = /[–-]/.test(price.replace(/^-/, ""));
   // Phone: exactly 3 rows fit between the search bar and the cart bar (--pos-chrome).
   // Grid view has 3 columns on a phone → 9 items per screen.
-  const height = compact
+  // Names only: 6 rows (3 × 6 = 18 items); on small phones the 58px minimum gives ~15.
+  const height = names
+    ? `clamp(58px, calc((100dvh - var(--pos-chrome, 23rem)) / 6 - 7px), 96px)`
+    : compact
     ? `clamp(104px, calc((100dvh - var(--pos-chrome, 23rem)) / 3 - 6px), 168px)`
     : `clamp(${big ? 120 : 112}px, calc((100dvh - var(--pos-chrome, 23rem)) / ${rows}), ${big ? 220 : 200}px)`;
   const tint = letterColor(title, color);
@@ -85,7 +90,7 @@ export function PosTile({
       <span
         aria-label={tr("{n} in bill", { n: qty })}
         className="bg-brand text-white tabular"
-        style={{ position: "absolute", top: compact ? -1 : 6, right: compact ? -1 : 6, minWidth: 26, height: 26, padding: "0 7px", borderRadius: 999, fontWeight: 900, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff", zIndex: 2 }}
+        style={{ position: "absolute", top: compact ? -1 : 6, right: compact ? -1 : 6, minWidth: names ? 22 : 26, height: names ? 22 : 26, padding: names ? "0 5px" : "0 7px", borderRadius: 999, fontWeight: 900, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", border: "2px solid #fff", zIndex: 2 }}
       >
         {qty}
       </span>
@@ -95,7 +100,8 @@ export function PosTile({
       </span>
     ) : null;
 
-  const inBill = qty > 0 && !!onMinus && !out;
+  // Names only: tiles are too small for − qty + (tap adds one; reduce in the cart).
+  const inBill = qty > 0 && !!onMinus && !out && !names;
   // Big − qty + bar (replaces the small red − that used to sit on the photo).
   const stepBtn = (label: string, onClick: () => void, icon: React.ReactNode) => (
     <button
@@ -142,10 +148,19 @@ export function PosTile({
         qty > 0 && "ring-2 ring-brand"
       )}
       // 1.5px black border on every card (brand colour when the item is in the bill).
-      style={{ height, display: "flex", flexDirection: "column", border: `1.5px solid ${qty > 0 ? "var(--color-brand)" : "#1a1a1a"}`, background: out ? "#f1f1ef" : undefined }}
+      style={{
+        height,
+        display: "flex",
+        flexDirection: "column",
+        border: `1.5px solid ${qty > 0 ? "var(--color-brand)" : names ? "#cfd6d6" : "#1a1a1a"}`,
+        // Names only: thin category colour edge on the left.
+        borderLeft: names ? `4px solid ${tint}` : undefined,
+        borderRadius: names ? 12 : undefined,
+        background: out ? "#f1f1ef" : names && qty > 0 ? "#F2FAF9" : undefined,
+      }}
     >
-      {compact && (
-        // Grid view: letters on a soft colour instead of a photo.
+      {compact && !names && (
+        // Grid view (Letters): letters on a soft colour instead of a photo.
         <div
           aria-hidden
           style={{ flex: "1 1 0%", minHeight: 30, margin: "6px 6px 0", borderRadius: 11, background: `${tint}1F`, color: tint, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: inBill ? 20 : 24, letterSpacing: 0.5, filter: out ? "grayscale(1)" : undefined, opacity: out ? 0.5 : 1, overflow: "hidden" }}
@@ -159,8 +174,8 @@ export function PosTile({
         </div>
       )}
 
-      <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", padding: compact ? "5px 8px 7px" : "6px 9px 7px", minHeight: 0 }}>
-        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 12 : 14, fontWeight: compact ? 700 : undefined, lineHeight: compact ? 1.2 : undefined, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+      <div style={{ flexShrink: 0, flex: names ? "1 1 0%" : undefined, justifyContent: names ? "space-between" : undefined, display: "flex", flexDirection: "column", padding: names ? "6px 7px 6px 7px" : compact ? "5px 8px 7px" : "6px 9px 7px", minHeight: 0 }}>
+        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 12 : 14, fontWeight: compact ? 700 : undefined, lineHeight: compact ? 1.2 : undefined, paddingRight: names && qty > 0 ? 14 : undefined, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
           {title}
         </span>
         {showAlias && !inBill && !compact && (
@@ -172,12 +187,12 @@ export function PosTile({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? 1 : 1 }}>
           <span
             className="tabular"
-            style={{ fontSize: isRange ? (compact ? 12.5 : 15) : compact ? 15.5 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
+            style={{ fontSize: isRange ? (compact ? 12 : 15) : names ? 14 : compact ? 15.5 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
           >
             {price}
           </span>
           {!compact && stepper}
-          {compact && badge && qty === 0 && (
+          {compact && badge && qty === 0 && !names && (
             <span className="bg-brand-soft text-brand" style={{ borderRadius: 6, padding: "1px 5px", fontSize: 9.5, fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>
               {badge}
             </span>
@@ -189,7 +204,7 @@ export function PosTile({
       {out && (
         <span
           className="pointer-events-none"
-          style={{ position: "absolute", left: "50%", top: compact ? "30%" : "32%", transform: "translate(-50%,-50%)", background: "#B91C1C", color: "#fff", fontWeight: 900, fontSize: compact ? 10.5 : 12.5, letterSpacing: 0.4, borderRadius: 8, padding: compact ? "2px 6px" : "4px 9px", whiteSpace: "nowrap", zIndex: 1 }}
+          style={{ position: "absolute", left: "50%", top: names ? "50%" : compact ? "30%" : "32%", transform: "translate(-50%,-50%)", background: "#B91C1C", color: "#fff", fontWeight: 900, fontSize: compact ? 10.5 : 12.5, letterSpacing: 0.4, borderRadius: 8, padding: compact ? "2px 6px" : "4px 9px", whiteSpace: "nowrap", zIndex: 1 }}
         >
           {tr("Sold out").toUpperCase()}
         </span>

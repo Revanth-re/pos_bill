@@ -9,7 +9,7 @@ import { tileImage, shortINR } from "@/lib/pos/tileLook";
 
 export function ProductGrid({ products }: { products: CartProduct[] }) {
   const tr = useTr();
-  const { view } = usePosActions();
+  const { view, gridLook } = usePosActions();
 
   if (products.length === 0) {
     return (
@@ -27,6 +27,8 @@ export function ProductGrid({ products }: { products: CartProduct[] }) {
           ? "grid grid-cols-3 gap-2 min-[560px]:grid-cols-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
           : "grid grid-cols-2 gap-2.5 min-[480px]:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-3"
       }
+      // Names only: slightly tighter gaps so 6 rows fit.
+      style={view === "compact" && gridLook !== "letters" ? { gap: 6 } : undefined}
     >
       {groupBySize(products).map((e) =>
         e.kind === "one" ? <ProductTile key={e.product.id} product={e.product} /> : <SizeGroupTile key={"g:" + e.group} group={e.group} members={e.members} />

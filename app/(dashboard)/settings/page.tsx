@@ -10,6 +10,8 @@ import { T } from "@/components/i18n/T";
 import { BillFormatSettings } from "@/components/dashboard/BillFormatSettings";
 import { normalizeFormat } from "@/lib/printing/billFormat";
 import { TopItemsSettings } from "@/components/dashboard/TopItemsSettings";
+import { GridLookSettings } from "@/components/dashboard/GridLookSettings";
+import { normalizeGridLook } from "@/lib/pos/gridLook";
 import { normalizeTopItems } from "@/lib/pos/topItems";
 import { can } from "@/lib/permissions";
 import { KitchenSettings } from "@/components/dashboard/KitchenSettings";
@@ -73,6 +75,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             gstin: business.gstin ?? "",
             invoicePrefix: business.invoicePrefix,
           }}
+        />
+      </section>
+      )}
+
+      {shows("billing-look") && (
+      <section id="billing-look" className="card p-4 sm:p-5">
+        <h2 className="mb-1 text-lg font-bold text-ink">{tr("Grid view tiles")}</h2>
+        <p className="mb-4 text-sm text-muted">{tr("How items look on the Billing screen when grid view is on.")}</p>
+        <GridLookSettings
+          initial={normalizeGridLook((printer?.config as unknown as { gridLook?: unknown } | null)?.gridLook)}
+          canEdit={can(session.role, "settings.manage")}
         />
       </section>
       )}

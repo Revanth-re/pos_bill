@@ -2,10 +2,11 @@ import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 import { trPhrase } from "@/lib/i18n/phrases";
 import type { LanguageCode } from "@/lib/i18n/translations";
 import Link from "next/link";
-import { Crown, Activity, ChefHat, Store, HandCoins, ShoppingBag, Clock, Trophy, Users, Wallet, Utensils, BarChart3, Lock, UserCog, Settings, User, Printer, Percent, Star, FileText, Languages, MonitorSmartphone } from "lucide-react";
+import { Crown, Activity, ChefHat, Store, HandCoins, ShoppingBag, Clock, Trophy, Users, Wallet, Utensils, BarChart3, Lock, UserCog, Settings, User, Printer, Percent, Star, FileText, Languages, MonitorSmartphone, LayoutGrid } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getStalls } from "@/lib/stalls/server";
 import { normalizeTopItems, allTopIds } from "@/lib/pos/topItems";
+import { normalizeGridLook } from "@/lib/pos/gridLook";
 import { normalizeFormat, TEMPLATES } from "@/lib/printing/billFormat";
 import { LANGUAGES } from "@/lib/i18n/translations";
 import { requireSession } from "@/lib/auth";
@@ -112,7 +113,7 @@ async function shopSettingsGroup(businessId: string, lang: LanguageCode): Promis
     prisma.printer.findFirst({ where: { businessId, isDefault: true }, select: { bluetoothDeviceName: true, type: true, config: true } }),
     getStalls(businessId),
   ]);
-  const cfg = (printer?.config ?? null) as { topItems?: unknown; billFormat?: unknown } | null;
+  const cfg = (printer?.config ?? null) as { topItems?: unknown; billFormat?: unknown; gridLook?: unknown } | null;
   const topCount = allTopIds(normalizeTopItems(cfg?.topItems)).length;
   const tpl = normalizeFormat(cfg?.billFormat).template;
   const gst = biz?.gstEnabled ? Number(biz.cgstPercent) + Number(biz.sgstPercent) : 0;
@@ -125,6 +126,7 @@ async function shopSettingsGroup(businessId: string, lang: LanguageCode): Promis
         : { href: s("printer"), label: "Printer", icon: Printer, status: tr("Not connected"), tone: "warn" },
       { href: s("gst"), label: "GST & tax", icon: Percent, status: biz?.gstEnabled ? `GST ${+gst.toFixed(2)}%` : tr("GST off"), tone: biz?.gstEnabled ? "ok" : "plain" },
       { href: s("top-items"), label: "Top items", icon: Star, status: topCount ? tr("{n} picked", { n: topCount }) : tr("Not set"), tone: topCount ? "ok" : "plain" },
+      { href: s("billing-look"), label: "Billing screen look", icon: LayoutGrid, status: normalizeGridLook(cfg?.gridLook) === "letters" ? tr("Letters") : tr("Names only"), tone: "plain" },
       { href: s("bill-format"), label: "Bill format", icon: FileText, status: tr(TEMPLATES.find((t) => t.id === tpl)?.name ?? "Classic"), tone: "plain" },
       { href: s("stalls"), label: "Stalls", icon: Store, status: stalls.enabled ? tr("{n} stalls", { n: stalls.stalls.length }) : tr("Off"), tone: "plain" },
       { href: s("kitchen"), label: "Kitchen screen", icon: MonitorSmartphone, status: biz?.kitchenEnabled ? tr("On") : tr("Off"), tone: "plain" },
