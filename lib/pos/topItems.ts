@@ -3,7 +3,9 @@
  * Saved on the business's default printer record (printer.config.topItems), like the bill
  * format, so every device shows the same list. Cached on the device for instant display.
  */
-export type TopCount = 4 | 6 | 12;
+/** 24 fits on one screen with the "Names only" grid look (3 × 8); other views use pages. */
+export type TopCount = 4 | 6 | 12 | 24;
+export const MAX_TOP_ITEMS = 24;
 
 export interface TopItems {
   count: TopCount;
@@ -20,7 +22,7 @@ export const TOP_PAGE_SIZE = 6;
 export function normalizeTopItems(raw: unknown): TopItems {
   if (!raw || typeof raw !== "object") return DEFAULT_TOP_ITEMS;
   const r = raw as Partial<TopItems>;
-  const count: TopCount = r.count === 4 || r.count === 12 ? r.count : 6;
+  const count: TopCount = r.count === 4 || r.count === 12 || r.count === 24 ? r.count : (r.count as number) === 22 ? 24 : 6;
   const out: TopItems = { count, productIds: cleanIds(r.productIds) };
   if (r.byStall && typeof r.byStall === "object") {
     const byStall: Record<string, string[]> = {};
@@ -35,7 +37,7 @@ export function normalizeTopItems(raw: unknown): TopItems {
 
 function cleanIds(raw: unknown): string[] {
   const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.length <= 40) : [];
-  return Array.from(new Set(ids)).slice(0, 12);
+  return Array.from(new Set(ids)).slice(0, MAX_TOP_ITEMS);
 }
 
 /** Every product id used anywhere (shop list + every stall's list). */

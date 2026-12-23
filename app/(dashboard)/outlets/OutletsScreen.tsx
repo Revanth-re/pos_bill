@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ONE_TIME_KEYS } from "@/lib/auth/deviceData";
 import { useRouter } from "next/navigation";
 import { Check, Plus, Store, ArrowRightLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +14,7 @@ import type { OutletSummary } from "@/lib/outlets";
 function clearOutletCache() {
   try {
     for (const k of Object.keys(localStorage)) {
+      if (ONE_TIME_KEYS.includes(k)) continue; // one-time tips stay "already shown"
       if (k.startsWith("pos-") || k.startsWith("billo-")) localStorage.removeItem(k);
     }
   } catch {

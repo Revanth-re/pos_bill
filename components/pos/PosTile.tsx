@@ -75,9 +75,10 @@ export function PosTile({
   const isRange = /[–-]/.test(price.replace(/^-/, ""));
   // Phone: exactly 3 rows fit between the search bar and the cart bar (--pos-chrome).
   // Grid view has 3 columns on a phone → 9 items per screen.
-  // Names only: 6 rows (3 × 6 = 18 items); on small phones the 58px minimum gives ~15.
+  // Names only: 7 rows in the full list (3 × 7 = 21), 8 rows for Top items (3 × 8 = 24 on one screen).
+  // The 56px minimum keeps a 2-line name + price readable without overlapping on small phones.
   const height = names
-    ? `clamp(58px, calc((100dvh - var(--pos-chrome, 23rem)) / 6 - 7px), 96px)`
+    ? `clamp(56px, calc((100dvh - var(--pos-chrome, 23rem)) / ${big ? 8 : 7} - 7px), 92px)`
     : compact
     ? `clamp(104px, calc((100dvh - var(--pos-chrome, 23rem)) / 3 - 6px), 168px)`
     : `clamp(${big ? 120 : 112}px, calc((100dvh - var(--pos-chrome, 23rem)) / ${rows}), ${big ? 220 : 200}px)`;
@@ -174,8 +175,8 @@ export function PosTile({
         </div>
       )}
 
-      <div style={{ flexShrink: 0, flex: names ? "1 1 0%" : undefined, justifyContent: names ? "space-between" : undefined, display: "flex", flexDirection: "column", padding: names ? "6px 7px 6px 7px" : compact ? "5px 8px 7px" : "6px 9px 7px", minHeight: 0 }}>
-        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: compact ? 12 : 14, fontWeight: compact ? 700 : undefined, lineHeight: compact ? 1.2 : undefined, paddingRight: names && qty > 0 ? 14 : undefined, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+      <div style={{ flexShrink: 0, flex: names ? "1 1 0%" : undefined, justifyContent: names ? "space-between" : undefined, display: "flex", flexDirection: "column", padding: names ? "5px 7px 5px 7px" : compact ? "5px 8px 7px" : "6px 9px 7px", minHeight: 0 }}>
+        <span className={cn("font-extrabold leading-tight", out ? "text-muted" : "text-ink")} style={{ fontSize: names ? 11.5 : compact ? 12 : 14, fontWeight: compact ? 700 : undefined, lineHeight: names ? 1.12 : compact ? 1.2 : undefined, paddingRight: names && qty > 0 ? 14 : undefined, display: "-webkit-box", WebkitLineClamp: compact && !inBill ? 2 : 1, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
           {title}
         </span>
         {showAlias && !inBill && !compact && (
@@ -187,7 +188,7 @@ export function PosTile({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: compact ? 1 : 1 }}>
           <span
             className="tabular"
-            style={{ fontSize: isRange ? (compact ? 12 : 15) : names ? 14 : compact ? 15.5 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
+            style={{ fontSize: isRange ? (compact ? 12 : 15) : names ? 13.5 : compact ? 15.5 : 19, letterSpacing: isRange ? -0.3 : undefined, fontWeight: 900, lineHeight: 1.1, color: out ? "#9aa3a2" : "var(--color-brand)", textDecoration: out ? "line-through" : undefined, whiteSpace: "nowrap" }}
           >
             {price}
           </span>

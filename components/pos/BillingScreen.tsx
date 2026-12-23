@@ -96,17 +96,26 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
   const seedPosCatalog = useCatalogStore((s) => s.seedPosCatalog);
 
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  // One-time tip: the ⋮ button left the tiles; Sold out / options open with a long-press.
+  // One-time tip (once per phone, ever): Sold out / options open with a long-press.
+  // The "shown" note survives logout and outlet switch (ONE_TIME_KEYS in lib/auth/deviceData).
   useEffect(() => {
     if (products.length === 0 || useCartStore.getState().lines.length > 0) return;
     try {
       if (localStorage.getItem("billo-longpress-tip")) return;
-      localStorage.setItem("billo-longpress-tip", "1");
     } catch {
       return;
     }
     const tipText = tr("Tip: press and hold an item for Sold out and more options");
-    const t = window.setTimeout(() => toast.info(tipText), 1200);
+    // Mark it "shown" only when it really shows (if the screen re-renders first, it isn't lost).
+    const t = window.setTimeout(() => {
+      try {
+        if (localStorage.getItem("billo-longpress-tip")) return;
+        localStorage.setItem("billo-longpress-tip", "1");
+      } catch {
+        return;
+      }
+      toast.info(tipText);
+    }, 1200);
     // Close the tip as soon as the first item goes into the bill, so it never covers the cart bar.
     const unsub = useCartStore.subscribe((st) => {
       if (st.lines.length === 0) return;

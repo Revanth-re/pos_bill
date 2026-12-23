@@ -14,8 +14,10 @@ import { ProductTile } from "./ProductGrid";
  */
 export function TopItemsGrid({ products }: { products: CartProduct[] }) {
   const tr = useTr();
-  const { view } = usePosActions();
-  const perPage = view === "compact" ? TOP_PAGE_SIZE * 2 : TOP_PAGE_SIZE; // 6 photos or 12 compact tiles
+  const { view, gridLook } = usePosActions();
+  // Grid view "Names only": all top items (up to 24) on one screen, no pages.
+  const names = view === "compact" && gridLook === "names";
+  const perPage = names ? 24 : view === "compact" ? TOP_PAGE_SIZE * 2 : TOP_PAGE_SIZE; // 24 names, 12 grid tiles or 6 photos
   const [page, setPage] = useState(0);
   const touchX = useRef<number | null>(null);
 
@@ -34,7 +36,10 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
         if (Math.abs(dx) > 50) go(current + (dx < 0 ? 1 : -1));
       }}
     >
-      <div className={view === "compact" ? "grid grid-cols-3 gap-2 lg:grid-cols-4" : "grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3"}>
+      <div
+        className={view === "compact" ? "grid grid-cols-3 gap-2 lg:grid-cols-4" : "grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3"}
+        style={names ? { gap: 6 } : undefined}
+      >
         {shown.map((product) => (
           <ProductTile key={product.id} product={product} big />
         ))}

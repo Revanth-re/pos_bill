@@ -143,7 +143,7 @@ export function TopItemsSettings({ initial, canEdit }: { initial: TopItems; canE
       <div>
         <p className="field-label">{tr("How many top items")}</p>
         <div className="flex rounded-xl border border-border bg-paper p-1">
-          {([4, 6, 12] as const).map((n) => (
+          {([4, 6, 12, 24] as const).map((n) => (
             <button
               key={n}
               type="button"
@@ -156,6 +156,7 @@ export function TopItemsSettings({ initial, canEdit }: { initial: TopItems; canE
             >
               {n}
               {n === 12 && <span className="ml-1 text-xs font-medium text-muted">{tr("(2 pages)")}</span>}
+              {n === 24 && <span className="ml-1 text-xs font-medium text-muted">{tr("(Names only)")}</span>}
             </button>
           ))}
         </div>
