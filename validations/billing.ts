@@ -77,3 +77,6 @@ export const stockAdjustmentSchema = z.object({
   quantity: z.number(), // signed
   reason: z.string().min(1, "Reason is required").max(200),
 });
+
+
+// ionij
