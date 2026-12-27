@@ -419,26 +419,61 @@ function resetConnection() {
   writer = null;
 }
 
+/* ---------- Fast printing (opt-in, per phone) ----------
+ * Normal: 20-byte Bluetooth packets — works on every printer, but a Tamil / Telugu bill
+ * (sent as a picture) can take 10-20 s. Fast: 180-byte packets — about 5-8x quicker on
+ * printers that accept them. Some cheap printers don't, so it's off until the owner tries
+ * it with a test bill. If a fast write fails, Billo switches back to Normal by itself.
+ */
+const FAST_KEY = "billo-print-fast";
+export function getFastPrint(): boolean {
+  try {
+    return localStorage.getItem(FAST_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setFastPrint(on: boolean) {
+  try {
+    if (on) localStorage.setItem(FAST_KEY, "1");
+    else localStorage.removeItem(FAST_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function sendBytes(bytes: Uint8Array): Promise<void> {
   if (!(device?.gatt?.connected && writer)) {
     const ok = await withTimeout(reconnectSavedPrinter(), 5500).catch(() => false);
     if (!ok) throw new Error("Printer not connected. Switch it on and keep it near the phone.");
   }
   const w = writer!;
-  // 20 bytes is the guaranteed BLE ATT payload (MTU 23 - 3). Send 5 packets (100B) per burst so printing stays fast without dropping packets.
-  const CHUNK = 20;
+  const fast = getFastPrint();
+  // Normal: 20 bytes is the guaranteed BLE ATT payload (MTU 23 - 3), 5 packets (100B) per burst.
+  // Fast: 180 bytes fits the common 185 MTU that Android negotiates with most printer modules.
+  const CHUNK = fast ? 180 : 20;
   const totalChunks = Math.ceil(bytes.length / CHUNK);
-  for (let idx = 0; idx < totalChunks; idx++) {
-    const part = bytes.slice(idx * CHUNK, (idx + 1) * CHUNK);
-    if (w.properties.writeWithoutResponse && w.writeValueWithoutResponse) {
-      await withTimeout(w.writeValueWithoutResponse(part), 2500);
-      if (idx % 100 === 99) await new Promise((r) => setTimeout(r, 45));
-      else if (idx % 5 === 4) await new Promise((r) => setTimeout(r, 10));
-    } else if (w.writeValueWithResponse) {
-      await withTimeout(w.writeValueWithResponse(part), 2500);
-    } else {
-      await withTimeout(w.writeValue(part), 2500);
+  try {
+    for (let idx = 0; idx < totalChunks; idx++) {
+      const part = bytes.slice(idx * CHUNK, (idx + 1) * CHUNK);
+      if (w.properties.writeWithoutResponse && w.writeValueWithoutResponse) {
+        await withTimeout(w.writeValueWithoutResponse(part), 2500);
+        if (fast) {
+          // ~720 bytes per burst, a longer breath every ~7 KB so the printer's buffer never overflows.
+          if (idx % 40 === 39) await new Promise((r) => setTimeout(r, 40));
+          else if (idx % 4 === 3) await new Promise((r) => setTimeout(r, 8));
+        } else if (idx % 100 === 99) await new Promise((r) => setTimeout(r, 45));
+        else if (idx % 5 === 4) await new Promise((r) => setTimeout(r, 10));
+      } else if (w.writeValueWithResponse) {
+        await withTimeout(w.writeValueWithResponse(part), 2500);
+      } else {
+        await withTimeout(w.writeValue(part), 2500);
+      }
     }
+  } catch (e) {
+    // This printer didn't take big packets → back to Normal for good; writeToPrinter retries once.
+    if (fast) setFastPrint(false);
+    throw e;
   }
 }
 
@@ -452,7 +487,7 @@ let printQueue: Promise<unknown> = Promise.resolve();
 function reportPrint(ok: boolean, ms: number, retried: boolean, error?: string) {
   if (ok && ms < 8000 && !retried) return;
   try {
-    const body = JSON.stringify({ ok, ms: Math.round(ms), retried, error: error?.slice(0, 200), deviceName: device?.name ?? getSavedPrinter()?.name ?? null, bytes: lastBytes });
+    const body = JSON.stringify({ ok, ms: Math.round(ms), retried, error: error?.slice(0, 200), deviceName: device?.name ?? getSavedPrinter()?.name ?? null, bytes: lastBytes, fast: getFastPrint() });
     if (navigator.sendBeacon) navigator.sendBeacon("/api/track/print", new Blob([body], { type: "application/json" }));
     else fetch("/api/track/print", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
   } catch {

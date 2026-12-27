@@ -260,10 +260,45 @@ function base64ToBytes(b64: string): Uint8Array {
 const ESC = 0x1b;
 const GS = 0x1d;
 
-function pushRaster(out: number[], w: number, h: number, bits: Uint8Array) {
+/** align: 0 left, 1 center (default), 2 right — where the printer places a picture narrower than the paper. */
+function pushRaster(out: number[], w: number, h: number, bits: Uint8Array, align: 0 | 1 | 2 = 1) {
   const wb = w / 8;
-  out.push(ESC, 0x61, 1, GS, 0x76, 0x30, 0, wb & 0xff, (wb >> 8) & 0xff, h & 0xff, (h >> 8) & 0xff);
+  out.push(ESC, 0x61, align, GS, 0x76, 0x30, 0, wb & 0xff, (wb >> 8) & 0xff, h & 0xff, (h >> 8) & 0xff);
   for (let i = 0; i < wb * h; i++) out.push(bits[i] ?? 0);
+}
+
+/**
+ * Cuts the empty white space left and right of a text picture before it goes to the printer.
+ * A Tamil / Telugu / Hindi line is drawn the full paper width (576 dots on 80 mm), so a short
+ * centred line like "நன்றி, மீண்டும் வருக!" used to send ~60% blank bytes over Bluetooth.
+ * The picture is then placed with the same alignment, so it prints in exactly the same spot.
+ */
+export function cropRasterX(img: RasterImage, align: 0 | 1 | 2): RasterImage & { align: 0 | 1 | 2 } {
+  const wb = img.w / 8;
+  let minB = wb, maxB = -1;
+  for (let y = 0; y < img.h; y++) {
+    const row = y * wb;
+    for (let b = 0; b < wb; b++) {
+      if (img.bits[row + b]) {
+        if (b < minB) minB = b;
+        if (b > maxB) maxB = b;
+      }
+    }
+  }
+  if (maxB < 0) return { ...img, align };
+  // Left text keeps its left edge, right text its right edge; centred text keeps both sides even.
+  let from = align === 0 ? 0 : minB;
+  let to = align === 2 ? wb - 1 : maxB;
+  if (align === 1) {
+    const gap = Math.min(minB, wb - 1 - maxB); // keep it centred exactly where it was drawn
+    from = gap;
+    to = wb - 1 - gap;
+  }
+  const nwb = to - from + 1;
+  if (nwb >= wb) return { ...img, align };
+  const bits = new Uint8Array(nwb * img.h);
+  for (let y = 0; y < img.h; y++) bits.set(img.bits.subarray(y * wb + from, y * wb + from + nwb), y * nwb);
+  return { w: nwb * 8, h: img.h, bits, align };
 }
 
 /**
@@ -295,7 +330,12 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
       if (!isAscii(text) && raster) {
         const img = raster(row, paperChars);
         if (img) {
-          pushRaster(out, img.w, img.h, img.bits);
+          // Standard widths (32 / 48 chars) fill the whole paper, so left/right placement is exact.
+          // Custom widths are narrower and printed centred → only cut evenly from both sides there.
+          const full = paperChars === 32 || paperChars === 48;
+          const a: 0 | 1 | 2 = !full ? 1 : row.kind === "text" ? (row.align === "center" ? 1 : row.align === "right" ? 2 : 0) : 0;
+          const c = cropRasterX(img, a);
+          pushRaster(out, c.w, c.h, c.bits, c.align);
           continue;
         }
       }

@@ -22,7 +22,7 @@ export function ShopSetupCard(props: {
   planName: string;
   lastReceipt: ReceiptData | null;
   installs: { platform: string; at: string }[];
-  printIssues: { at: string; ok: boolean; ms: number; error: string | null; device: string | null; by: string }[];
+  printIssues: { at: string; ok: boolean; ms: number; error: string | null; device: string | null; by: string; bytes?: number | null; fast?: boolean }[];
 }) {
   const [useReal, setUseReal] = useState(Boolean(props.lastReceipt));
   const f = props.format;
@@ -84,6 +84,10 @@ export function ShopSetupCard(props: {
                   <li key={i} className="py-2">
                     <span className={`font-bold ${p.ok ? "text-amber-700" : "text-danger"}`}>{p.ok ? `Slow (${(p.ms / 1000).toFixed(1)}s)` : "Failed"}</span>
                     <span className="text-muted"> · {fmt(p.at)} · {p.by}{p.device ? ` · ${p.device}` : ""}</span>
+                    {/* Bill size + speed mode: big sizes (Tamil/Telugu bills are pictures) explain slow prints. */}
+                    {(p.bytes || p.fast) && (
+                      <span className="text-muted">{p.bytes ? ` · ${(p.bytes / 1024).toFixed(0)} KB` : ""}{` · ${p.fast ? "Fast printing" : "Normal speed"}`}</span>
+                    )}
                     {p.error && <span className="block text-xs text-ink-soft">{p.error}</span>}
                   </li>
                 ))}

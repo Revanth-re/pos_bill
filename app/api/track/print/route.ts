@@ -10,6 +10,7 @@ const schema = z.object({
   error: z.string().max(200).optional(),
   deviceName: z.string().max(100).nullable().optional(),
   bytes: z.number().int().min(0).max(10_000_000).optional(),
+  fast: z.boolean().optional(),
 });
 
 /**

@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { Bluetooth, BluetoothConnected, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bluetooth, BluetoothConnected, Printer, Zap, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { isBluetoothSupported, isIOS, BLUEFY_URL, pairBluetoothPrinter, type PairedBluetoothDevice } from "@/lib/printing/bluetoothPairing";
+import { isBluetoothSupported, isIOS, BLUEFY_URL, pairBluetoothPrinter, getFastPrint, setFastPrint, reconnectSavedPrinter, choosePrinter, type PairedBluetoothDevice } from "@/lib/printing/bluetoothPairing";
+import { getPrinterAdapter } from "@/lib/printing/getPrinterAdapter";
+import { getCachedBillFormat, loadBillFormat } from "@/lib/printing/billFormat";
+import { SAMPLE_RECEIPT } from "@/components/pos/ReceiptPreview";
+import { Toggle } from "@/components/ui/Toggle";
+import { toast } from "@/stores/toastStore";
 import { useT } from "@/lib/i18n/LanguageProvider";
 import { useTr } from "@/lib/i18n/useTr";
 
@@ -23,6 +28,37 @@ export function BluetoothSettings({
   const [connecting, setConnecting] = useState(false);
 
   const supported = isBluetoothSupported();
+
+  // Fast printing is saved on THIS phone (each phone + printer pair can behave differently).
+  const [fast, setFast] = useState(false);
+  const [testing, setTesting] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setFast(getFastPrint()), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  function toggleFast(on: boolean) {
+    setFastPrint(on);
+    setFast(on);
+  }
+  async function testBill() {
+    setTesting(true);
+    try {
+      await loadBillFormat(); // print in the shop's own format and language
+      if (!(await reconnectSavedPrinter())) await choosePrinter();
+      const t0 = performance.now();
+      const f = getCachedBillFormat();
+      await getPrinterAdapter(f.paper === "80" ? "THERMAL_80MM" : "THERMAL_58MM").print({ ...SAMPLE_RECEIPT, copyLabel: "TEST PRINT" });
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      setFast(getFastPrint()); // turns itself off if the printer refused big packets
+      toast.success(tr("Test bill printed in {s} seconds", { s: secs }));
+    } catch (e) {
+      setFast(getFastPrint());
+      const err = e as { name?: string; message?: string };
+      if (err.name !== "NotFoundError") toast.error(tr(err.message || "Couldn't print."));
+    } finally {
+      setTesting(false);
+    }
+  }
 
   async function handlePair() {
     setError(null);
@@ -99,6 +135,29 @@ export function BluetoothSettings({
         </Button>
       )}
       {error && <p className="mt-2 text-sm font-medium text-danger">{error}</p>}
+
+      {device && (
+        <div className="mt-3 rounded-xl border border-border bg-surface p-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+              <Zap className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-ink">{tr("Fast printing")}</p>
+              <p className="text-sm text-muted">
+                {tr("Prints bills up to 5x faster (best for Tamil, Telugu, Hindi bills). Turn it on and print a test bill. If the bill comes out broken or with strange marks, turn it off.")}
+              </p>
+            </div>
+            <Toggle checked={fast} onChange={toggleFast} label={tr("Fast printing")} />
+          </div>
+          <Button variant="secondary" className="mt-3 w-full" onClick={testBill} disabled={testing}>
+            <span className="inline-flex items-center gap-2">
+              <Printer className="h-4 w-4" />
+              {testing ? tr("Printing…") : tr("Print a test bill")}
+            </span>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

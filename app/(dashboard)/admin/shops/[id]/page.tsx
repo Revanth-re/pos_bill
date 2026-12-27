@@ -306,8 +306,8 @@ async function SetupTab({ id, shop, ent }: { id: string; shop: { name: string; a
         return { platform: [m.platform, m.source === "playstore" ? "Play Store" : "Chrome install"].filter(Boolean).join(" · "), at: i.createdAt.toISOString() };
       })}
       printIssues={printIssues.map((p) => {
-        const m = (p.metadata ?? {}) as { ok?: boolean; ms?: number; error?: string; deviceName?: string };
-        return { at: p.createdAt.toISOString(), ok: Boolean(m.ok), ms: Number(m.ms ?? 0), error: m.error ?? null, device: m.deviceName ?? null, by: p.staff?.user?.name ?? "" };
+        const m = (p.metadata ?? {}) as { ok?: boolean; ms?: number; error?: string; deviceName?: string; bytes?: number; fast?: boolean };
+        return { at: p.createdAt.toISOString(), ok: Boolean(m.ok), ms: Number(m.ms ?? 0), error: m.error ?? null, device: m.deviceName ?? null, by: p.staff?.user?.name ?? "", bytes: typeof m.bytes === "number" ? m.bytes : null, fast: m.fast === true };
       })}
     />
   );

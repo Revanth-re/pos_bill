@@ -203,10 +203,15 @@ export function BillingScreen({ businessName, cashierName, kitchenEnabled = fals
     }, 0);
     const refresh = () => void loadSoldOut().then((s) => setSoldOutIds(s.ids));
     refresh();
-    const id = window.setInterval(refresh, 60_000); // other cashiers' "sold out" taps
+    // Other cashiers' "sold out" taps: every 3 min while Billo is on screen (was every 1 min, even
+    // in the background), plus right away when the cashier comes back to Billo.
+    const id = window.setInterval(() => document.visibilityState === "visible" && refresh(), 180_000);
+    const onShow = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onShow);
     return () => {
       window.clearTimeout(t);
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, []);
   const soldOutSet = useMemo(() => new Set(soldOutIds), [soldOutIds]);

@@ -23,7 +23,9 @@ type Order = {
   extra?: boolean;
 };
 
-const POLL_MS = 4000;
+// Every 10 s (was 4 s): new orders still show quickly, but ~60% fewer server calls.
+// Paused while the screen is off / another app is open; checks at once when it comes back.
+const POLL_MS = 10_000;
 const LATE_MS = 5 * 60 * 1000; // red after 5 minutes waiting
 const SOUND_KEY = "billo-ready-sound";
 

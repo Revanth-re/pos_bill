@@ -12,7 +12,8 @@ import { useTr } from "@/lib/i18n/useTr";
 
 type Order = { id: string; token: number; status: "NEW" | "COOKING" | "READY" | "SERVED"; statusAt: string | null; table?: string | null };
 
-const POLL_MS = 4000;
+// Every 8 s (was 4 s) and only while the screen is on — half the server calls.
+const POLL_MS = 8000;
 const MAX_READY = 12;
 const MAX_PREP = 24;
 
@@ -70,10 +71,13 @@ export function TokenDisplay({ shopName }: { shopName: string }) {
 
   useEffect(() => {
     const first = window.setTimeout(load, 0);
-    const id = window.setInterval(load, POLL_MS);
+    const id = window.setInterval(() => document.visibilityState === "visible" && load(), POLL_MS);
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, [load]);
 

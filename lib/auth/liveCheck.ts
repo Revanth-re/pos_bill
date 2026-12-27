@@ -14,7 +14,7 @@ export function passwordFingerprint(passwordHash: string | null | undefined): st
 
 type Live = { ok: true; role: "OWNER" | "MANAGER" | "CASHIER" | "KITCHEN" } | { ok: false };
 const cache = new Map<string, { at: number; live: Live }>();
-const TTL_MS = 20_000; // a few seconds of caching per server instance keeps this cheap
+const TTL_MS = 120_000; // 2 min cache per server instance keeps this cheap (disabled staff are out within 2 min)
 
 export async function liveStaffCheck(staffId: string, userId: string, businessId: string, pwv?: string): Promise<Live> {
   const key = `${staffId}|${userId}|${businessId}|${pwv ?? ""}`;

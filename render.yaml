@@ -1,0 +1,52 @@
+# Billo on Render (free web service). Render → New → Blueprint → pick this repo.
+# Secrets are NOT stored here: Render asks for each "sync: false" value once, in its dashboard.
+services:
+  - type: web
+    name: billo
+    runtime: node
+    plan: free
+    region: singapore # closest Render region to India / the Supabase Mumbai database
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/ping
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # --- copy these values from Vercel → Settings → Environment Variables ---
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ALERT_EMAIL
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_GA_ID
+        sync: false
+      - key: NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+        sync: false
+      - key: NEXT_PUBLIC_SUBSCRIPTIONS_ENABLED
+        sync: false
+      - key: TWA_SHA256
+        sync: false

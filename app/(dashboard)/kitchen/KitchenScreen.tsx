@@ -23,7 +23,9 @@ type Order = {
   extra?: boolean;
 };
 
-const POLL_MS = 4000;
+// Every 10 s (was 4 s): new orders still show quickly, but ~60% fewer server calls.
+// Paused while the screen is off / another app is open; checks at once when it comes back.
+const POLL_MS = 10_000;
 const LANG_KEY = "billo-kitchen-lang";
 /** One tap in the kitchen: To cook → Ready. The counter taps the ready token when served. Old "COOKING" marks count as To cook. */
 type Lane = "COOK" | "READY";

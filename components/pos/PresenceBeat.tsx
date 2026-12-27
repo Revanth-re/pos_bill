@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-/** Tells the server "this login has Billo open" every 60s while the tab is visible (admin "Online now"). */
+/** Tells the server "this login has Billo open" every 3 min while the tab is visible (admin "Online now"). */
 export function PresenceBeat() {
   const pathname = usePathname();
   useEffect(() => {
@@ -17,7 +17,7 @@ export function PresenceBeat() {
       }).catch(() => {});
     };
     beat();
-    const id = setInterval(beat, 60_000);
+    const id = setInterval(beat, 180_000); // was 60 s — 3x fewer server calls
     document.addEventListener("visibilitychange", beat);
     return () => {
       clearInterval(id);
