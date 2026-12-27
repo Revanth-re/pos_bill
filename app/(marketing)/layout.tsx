@@ -4,6 +4,7 @@ import { SITE } from "@/lib/marketing/site";
 import { Header } from "@/components/marketing/Header";
 import { Footer } from "@/components/marketing/Footer";
 import { WhatsAppFab } from "@/components/marketing/WhatsAppFab";
+import { InstallPopup } from "@/components/marketing/InstallPopup";
 import { JsonLd, organizationLd, websiteLd, softwareLd } from "@/components/marketing/JsonLd";
 
 // Telugu / Hindi fonts load only on the /te and /hi pages (see LangLanding) — not through next/font,
@@ -58,6 +59,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       <main id="main" className="flex-1">{children}</main>
       <Footer />
       <WhatsAppFab />
+      <InstallPopup />
     </div>
   );
 }
