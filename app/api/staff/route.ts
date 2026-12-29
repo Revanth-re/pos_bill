@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseLoginId, phoneEmail } from "@/lib/auth/identity";
 import { checkPlanLimit, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 import { ensureKitchenRole } from "@/lib/db/ensureKitchenRole";
 import bcrypt from "bcryptjs";
@@ -33,7 +34,8 @@ export async function GET() {
 
 const staffSchema = z.object({
   name: z.string().min(1).max(80),
-  email: z.string().email(),
+  // Mobile number or email — what this staff member will log in with.
+  email: z.string().trim().min(1).max(120),
   password: z.string().min(6).max(72),
   role: z.enum(["OWNER", "MANAGER", "CASHIER", "KITCHEN"]),
 });
@@ -49,12 +51,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid staff details", issues: parsed.error.flatten() }, { status: 400 });
     }
 
-    // One email = one login. Every staff member (any role) needs a NEW email that isn't used anywhere in Billo.
-    const email = parsed.data.email.trim().toLowerCase();
-    const existingUser = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+    // One mobile number / email = one login, not used anywhere else in Billo.
+    const loginId = parseLoginId(parsed.data.email);
+    if (!loginId) return NextResponse.json({ error: "Enter a 10-digit mobile number or a valid email." }, { status: 400 });
+    const email = loginId.kind === "email" ? loginId.email : phoneEmail(loginId.phone);
+    const phone = loginId.kind === "phone" ? loginId.phone : null;
+    const existingUser = await prisma.user.findFirst({
+      where: { OR: [{ email: { equals: email, mode: "insensitive" } }, ...(phone ? [{ phone }] : [])] },
+      select: { id: true },
+    });
     if (existingUser) {
       return NextResponse.json(
-        { error: "This email already has a Billo account. Please use a different email for this staff member." },
+        { error: `This ${phone ? "mobile number" : "email"} already has a Billo login. Please use a different one for this staff member.` },
         { status: 409 }
       );
     }
@@ -68,13 +76,15 @@ export async function POST(req: Request) {
 
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { name: parsed.data.name, email, passwordHash },
+        data: { name: parsed.data.name, email, phone, passwordHash },
       });
 
       const staff = await tx.staff.create({
         data: { businessId: session.businessId, userId: user.id, role: parsed.data.role },
         include: { user: { select: { name: true, email: true } } },
       });
+      // Show the mobile number (not the internal address) for mobile logins.
+      if (phone) staff.user.email = phone.replace(/^\+91/, "");
 
       await tx.auditLog.create({
         data: {
@@ -83,7 +93,7 @@ export async function POST(req: Request) {
           action: "STAFF_ADDED",
           entity: "Staff",
           entityId: staff.id,
-          metadata: { role: parsed.data.role, email: parsed.data.email },
+          metadata: { role: parsed.data.role, login: phone ?? email },
         },
       });
 

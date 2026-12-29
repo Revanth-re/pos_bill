@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db/prisma";
 import { isBilloAdmin } from "@/lib/admin";
 import { Search, Users as UsersIcon, Crown, UserCog, ChefHat } from "lucide-react";
 import { fmtIST } from "@/components/admin/AdminNav";
+import { ResetRequests } from "@/components/admin/ResetRequests";
+import { shownEmail } from "@/lib/auth/identity";
 import { Page, PageHeader, Card, Kpi, Badge, Pills, Avatar, ago } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +46,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
   return (
     <Page>
       <PageHeader title="Users" subtitle={`Every login on Billo — ${total} people across owners, managers, cashiers and kitchen`} />
+      <ResetRequests />
       <div className="adm-kpis" style={{ marginBottom: 16 }}>
         <Kpi icon={UsersIcon} label="All logins" value={total} />
         <Kpi icon={Crown} label="Owners" value={c("OWNER")} href={roleLink("OWNER")} />
@@ -71,7 +74,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
               {users.map((u) => (
                 <tr key={u.id}>
                   <td>
-                    <span className="adm-shop"><Avatar name={u.name} /><span style={{ minWidth: 0 }}><b>{u.name}</b><small>{u.email}</small></span></span>
+                    <span className="adm-shop"><Avatar name={u.name} /><span style={{ minWidth: 0 }}><b>{u.name}</b><small>{shownEmail(u.email) || "No email (mobile login)"}</small></span></span>
                   </td>
                   <td style={{ whiteSpace: "nowrap" }}>{u.phone ?? <Badge tone="red">missing</Badge>}</td>
                   <td>

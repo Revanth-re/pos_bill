@@ -47,14 +47,14 @@ function hashOtp(email: string, otp: string) {
 }
 
 /** Creates a 6-digit code (or null if too many were sent recently). */
-export async function createResetOtp(email: string): Promise<string | null> {
+export async function createResetOtp(email: string, ttlMs: number = OTP_TTL_MS): Promise<string | null> {
   const sends = await prisma.verificationToken.count({
     where: { identifier: otpId(email), expires: { gt: new Date(Date.now() - LOCK_WINDOW_MS + OTP_TTL_MS) } },
   });
   if (sends >= OTP_MAX_SENDS) return null;
   const otp = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await clear(otpTryId(email));
-  await addMark(otpId(email), OTP_TTL_MS, hashOtp(email, otp) + ":" + randomUUID().slice(0, 8));
+  await addMark(otpId(email), ttlMs, hashOtp(email, otp) + ":" + randomUUID().slice(0, 8));
   return otp;
 }
 
@@ -72,6 +72,26 @@ export async function verifyResetOtp(email: string, otp: string): Promise<OtpRes
   }
   await addMark(otpTryId(email), OTP_TTL_MS);
   return "wrong";
+}
+
+// ---------- Reset ticket (code checked → "now set a new password") ----------
+const ticketId = (email: string) => `pw-reset-ok:${norm(email)}`;
+const TICKET_TTL_MS = 10 * MIN;
+
+/** After a correct code: a one-time ticket (10 min) that allows setting the new password. */
+export async function createResetTicket(email: string): Promise<string> {
+  const ticket = randomUUID();
+  await clear(ticketId(email));
+  await addMark(ticketId(email), TICKET_TTL_MS, hashOtp(email, ticket));
+  return ticket;
+}
+
+/** True once per ticket; the ticket is then gone. */
+export async function consumeResetTicket(email: string, ticket: string): Promise<boolean> {
+  const rows = await prisma.verificationToken.findMany({ where: { identifier: ticketId(email), expires: { gt: new Date() } } });
+  const ok = rows.some((r) => r.token === hashOtp(email, ticket));
+  if (ok) await clear(ticketId(email));
+  return ok;
 }
 
 // ---------- Email ----------

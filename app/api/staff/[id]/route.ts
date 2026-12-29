@@ -24,7 +24,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const parsed = updateSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Invalid update" }, { status: 400 });
 
-    const target = await prisma.staff.findFirst({ where: { id, businessId: session.businessId }, include: { user: { select: { id: true, email: true } } } });
+    const target = await prisma.staff.findFirst({ where: { id, businessId: session.businessId }, include: { user: { select: { id: true, email: true, phone: true } } } });
     if (!target) return NextResponse.json({ error: "Staff member not found" }, { status: 404 });
 
     // Password reset: never another owner's (only your own).
@@ -34,6 +34,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
       await prisma.user.update({ where: { id: target.user.id }, data: { passwordHash: await bcrypt.hash(parsed.data.password, 10) } });
       await clearFailedLogins(target.user.email);
+      if (target.user.phone) await clearFailedLogins(target.user.phone);
       await prisma.auditLog.create({
         data: { businessId: session.businessId, staffId: session.staffId, action: "STAFF_PASSWORD_RESET", entity: "Staff", entityId: target.id },
       });

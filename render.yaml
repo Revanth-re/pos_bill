@@ -50,3 +50,14 @@ services:
         sync: false
       - key: TWA_SHA256
         sync: false
+      # Official WhatsApp (automatic password reset codes) — values from Meta, never in code
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: NEXT_PUBLIC_WHATSAPP_NUMBER
+        sync: false

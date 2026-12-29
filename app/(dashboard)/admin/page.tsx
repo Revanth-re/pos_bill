@@ -7,6 +7,7 @@ import { isBilloAdmin } from "@/lib/admin";
 import { nowMs } from "@/lib/time";
 import { loadFleet, STAGE_TONE, PLAN_TONE, dayLabel, type Stage } from "@/lib/admin/fleet";
 import { LANGUAGES } from "@/lib/i18n/translations";
+import { ResetRequests } from "@/components/admin/ResetRequests";
 import { Page, PageHeader, Card, Kpi, Bars, Meter, Funnel, Badge, ShopCell, Health, inr, inrShort, ago } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
@@ -94,6 +95,8 @@ export default async function AdminOverviewPage() {
           </>
         }
       />
+
+      <ResetRequests />
 
       {(atRisk.length > 0 || printing.length > 0 || trialsEnding.length > 0 || stuck.length > 0) && (
         <div className="adm-grid adm-g2" style={{ marginBottom: 16 }}>

@@ -4,10 +4,12 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeIndianMobile, MOBILE_ERROR } from "@/lib/phone";
+import { phoneEmail } from "@/lib/auth/identity";
 
 const registerSchema = z.object({
   ownerName: z.string().min(1).max(80),
-  email: z.string().email(),
+  // Optional: Billo works with just a mobile number. An email only helps with password reset.
+  email: z.union([z.literal(""), z.string().trim().email()]).optional(),
   password: z.string().min(6).max(72),
   businessName: z.string().min(1).max(120),
   phone: z.string().min(1, "Mobile number is required").max(20),
@@ -38,25 +40,28 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid signup details", issues: parsed.error.flatten() }, { status: 400 });
     }
-    const { ownerName, email, password, businessName } = parsed.data;
+    const { ownerName, password, businessName } = parsed.data;
     // Mobile number is required: a real-looking Indian mobile, not used by another account.
     const phone = normalizeIndianMobile(parsed.data.phone);
     if (!phone) return NextResponse.json({ error: MOBILE_ERROR }, { status: 400 });
     const phoneTaken = await prisma.user.findFirst({ where: { phone }, select: { id: true } });
     if (phoneTaken) {
-      return NextResponse.json({ error: "This mobile number already has a Billo account. Please log in, or use a different number." }, { status: 409 });
+      // Don't make a second shop: send them back to the account they already have.
+      return NextResponse.json({ error: "You already have a Billo account on this mobile number. Log in, or reset your password.", code: "account-exists" }, { status: 409 });
     }
 
-    const existing = await prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: "insensitive" } }, select: { id: true } });
+    const realEmail = parsed.data.email ? parsed.data.email.toLowerCase() : "";
+    const email = realEmail || phoneEmail(phone);
+    const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
     if (existing) {
-      return NextResponse.json({ error: "This email already has a Billo account. Please log in, or sign up with a different email." }, { status: 409 });
+      return NextResponse.json({ error: "You already have a Billo account with this email. Log in, or reset your password.", code: "account-exists" }, { status: 409 });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
 
     await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { name: ownerName, email: email.toLowerCase(), phone, passwordHash },
+        data: { name: ownerName, email, phone, passwordHash },
       });
 
       const business = await tx.business.create({
@@ -90,7 +95,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (err) {
     if ((err as { code?: string })?.code === "P2002") {
-      return NextResponse.json({ error: "This email already has a Billo account. Please log in, or sign up with a different email." }, { status: 409 });
+      return NextResponse.json({ error: "You already have a Billo account. Log in, or reset your password.", code: "account-exists" }, { status: 409 });
     }
     console.error("Registration error:", err);
     return NextResponse.json({ error: "Unable to create your account. Please try again." }, { status: 500 });

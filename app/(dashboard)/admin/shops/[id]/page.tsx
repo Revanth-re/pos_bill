@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shownEmail } from "@/lib/auth/identity";
 import { notFound } from "next/navigation";
 import { Phone, Mail, MessageCircle, Crown, IndianRupee, ReceiptText, CalendarCheck, Wallet, Users, Ban } from "lucide-react";
 import { requireSession } from "@/lib/auth";
@@ -134,7 +135,7 @@ export default async function AdminShopPage({ params, searchParams }: { params: 
             {[shop.address, shop.city, shop.state].filter(Boolean).join(", ") || "No address"} · Joined {fmt(shop.createdAt, false)} ({ago(shop.createdAt, now)})
           </p>
           <p>
-            {owner ? <>Owner <b style={{ color: "var(--a-ink)" }}>{owner.name}</b> · {owner.email}{owner.phone ? ` · ${owner.phone}` : ""}</> : "No owner"}
+            {owner ? <>Owner <b style={{ color: "var(--a-ink)" }}>{owner.name}</b>{shownEmail(owner.email) ? ` · ${owner.email}` : ""}{owner.phone ? ` · ${owner.phone}` : ""}</> : "No owner"}
           </p>
           <div className="adm-hero-badges">
             {row && <Badge tone={STAGE_TONE[row.stage]} dot>{row.stage}</Badge>}
@@ -148,7 +149,7 @@ export default async function AdminShopPage({ params, searchParams }: { params: 
         <div className="adm-actions">
           {waPhone && <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noopener" className="adm-btn wa"><MessageCircle /> WhatsApp</a>}
           {phone && <a href={`tel:${phone}`} className="adm-btn"><Phone /> Call</a>}
-          {owner?.email && <a href={`mailto:${owner.email}`} className="adm-btn"><Mail /> Email</a>}
+          {owner && shownEmail(owner.email) && <a href={`mailto:${owner.email}`} className="adm-btn"><Mail /> Email</a>}
           <Link href={`/admin/subscriptions?q=${encodeURIComponent(shop.name)}`} className="adm-btn"><Crown /> Plan</Link>
         </div>
       </div>
@@ -236,7 +237,7 @@ export default async function AdminShopPage({ params, searchParams }: { params: 
                   <tr key={s.id}>
                     <td style={{ fontWeight: 700 }}>{s.user.name}</td>
                     <td><Badge tone={s.role === "OWNER" ? "violet" : s.role === "KITCHEN" ? "amber" : "teal"}>{s.role}</Badge></td>
-                    <td>{s.user.email}</td>
+                    <td>{shownEmail(s.user.email) || <span className="muted">mobile login</span>}</td>
                     <td>{s.user.phone ?? "—"}</td>
                     <td><Badge tone={s.status === "ACTIVE" ? "green" : "gray"}>{s.status}</Badge></td>
                     <td style={{ whiteSpace: "nowrap" }}>

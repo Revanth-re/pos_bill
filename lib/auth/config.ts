@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { edgeAuthConfig } from "./edgeConfig";
 import { clearFailedLogins, isLoginLocked, recordFailedLogin } from "./security";
 import { passwordFingerprint } from "./liveCheck";
+import { loginKey, parseLoginId } from "./identity";
 
 /** Shown as "Too many wrong attempts" on the login screen. */
 class LockedSignin extends CredentialsSignin {
@@ -34,42 +35,50 @@ export const authConfig: NextAuthConfig = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        pick: { label: "Account", type: "text" },
       },
       async authorize(credentials) {
-        const email = credentials?.email as string | undefined;
+        // The "email" field holds whatever was typed: a mobile number or an email.
+        const typed = credentials?.email as string | undefined;
         const password = credentials?.password as string | undefined;
-        if (!email || !password) return null;
+        if (!typed || !password) return null;
+        const id = parseLoginId(typed);
+        if (!id) return null;
+        const key = loginKey(id);
 
-        // 5 wrong passwords in 15 minutes → this email is locked for 15 minutes.
-        if (await isLoginLocked(email)) throw new LockedSignin();
+        // 5 wrong passwords in 15 minutes → this number/email is locked for 15 minutes.
+        if (await isLoginLocked(key)) throw new LockedSignin();
 
-        let user;
+        const include = { staff: { where: { status: "ACTIVE" as const }, include: { business: true } } };
+        let candidates;
         try {
-          user = await prisma.user.findUnique({
-          where: { email: email.toLowerCase().trim() },
-          include: {
-            staff: {
-              where: { status: "ACTIVE" },
-              include: { business: true },
-            },
-          },
-        });
+          candidates =
+            id.kind === "email"
+              ? await prisma.user.findMany({ where: { email: id.email }, include, take: 1 })
+              : // A number normally belongs to one login; if an old account shares it, try each (owners first).
+                await prisma.user.findMany({ where: { phone: id.phone }, include, orderBy: { createdAt: "asc" }, take: 5 });
         } catch (e) {
-          console.error("LOGIN DB ERROR:", e); // shows in Vercel → Logs
+          console.error("LOGIN DB ERROR:", e);
           throw e;
         }
 
-        if (!user || !user.passwordHash) {
-          await recordFailedLogin(email);
-          return null;
-        }
+        // The shop they chose on the login screen (only matters if one number has two accounts).
+        const pick = typeof credentials?.pick === "string" ? credentials.pick : "";
+        if (pick && candidates.some((c) => c.id === pick)) candidates = candidates.filter((c) => c.id === pick);
 
-        const valid = await bcrypt.compare(password, user.passwordHash);
-        if (!valid) {
-          await recordFailedLogin(email);
+        let user: (typeof candidates)[number] | undefined;
+        for (const c of candidates) {
+          if (!c.passwordHash || c.staff.length === 0) continue;
+          if (await bcrypt.compare(password, c.passwordHash)) {
+            user = c;
+            break;
+          }
+        }
+        if (!user || !user.passwordHash) {
+          await recordFailedLogin(key);
           return null;
         }
-        await clearFailedLogins(email);
+        await clearFailedLogins(key);
 
         const activeStaff = user.staff[0];
         if (!activeStaff) return null; // no active business membership

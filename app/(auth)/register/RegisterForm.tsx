@@ -12,7 +12,7 @@ import { normalizeIndianMobile, MOBILE_ERROR } from "@/lib/phone";
 const schema = z.object({
   businessName: z.string().min(1, "Business name is required"),
   ownerName: z.string().min(1, "Your name is required"),
-  email: z.string().email("Enter a valid email"),
+  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email, or leave it empty")]),
   phone: z.string().min(1, "Mobile number is required").refine((v) => !!normalizeIndianMobile(v), MOBILE_ERROR),
   password: z.string().min(6, "Password must be at least 6 characters"),
 });
@@ -22,16 +22,20 @@ export function RegisterForm() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Number/email already has a Billo account → show "Log in to my shop" instead of making a second shop.
+  const [existsFor, setExistsFor] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
 
   async function onSubmit(values: FormValues) {
     setSubmitting(true);
     setServerError(null);
+    setExistsFor(null);
+    const phoneDigits = (normalizeIndianMobile(values.phone) ?? values.phone).replace(/^\+91/, "");
 
     const res = await fetch("/api/auth/register", {
       method: "POST",
@@ -41,13 +45,18 @@ export function RegisterForm() {
 
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
+      if (body.code === "account-exists") {
+        setExistsFor(phoneDigits);
+        setSubmitting(false);
+        return;
+      }
       setServerError(body.error ?? "Unable to create your account. Please try again.");
       setSubmitting(false);
       return;
     }
 
     const result = await signIn("credentials", {
-      email: values.email,
+      email: phoneDigits,
       password: values.password,
       redirect: false,
     });
@@ -83,17 +92,7 @@ export function RegisterForm() {
         {errors.ownerName && <p className="mt-1 text-xs text-danger">{errors.ownerName.message}</p>}
       </div>
       <div>
-        <label className="mb-1 block text-xs font-semibold text-ink-soft">Email</label>
-        <input
-          type="email"
-          {...register("email")}
-          className="w-full touch-target border border-border px-3 py-3 text-base outline-none focus:border-brand"
-          placeholder="owner@shop.com"
-        />
-        {errors.email && <p className="mt-1 text-xs text-danger">{errors.email.message}</p>}
-      </div>
-      <div>
-        <label className="mb-1 block text-xs font-semibold text-ink-soft">Mobile number (WhatsApp)</label>
+        <label className="mb-1 block text-xs font-semibold text-ink-soft">Mobile number (you will log in with this)</label>
         <div className="flex">
           <span className="flex items-center border border-r-0 border-border bg-paper px-3 text-base font-semibold text-ink-soft">+91</span>
           <input
@@ -119,6 +118,33 @@ export function RegisterForm() {
         {errors.password && <p className="mt-1 text-xs text-danger">{errors.password.message}</p>}
       </div>
 
+      <div>
+        <label className="mb-1 block text-xs font-semibold text-ink-soft">
+          Email <span className="font-normal text-muted">(optional)</span>
+        </label>
+        <input
+          type="email"
+          {...register("email")}
+          className="w-full touch-target border border-border px-3 py-3 text-base outline-none focus:border-brand"
+          placeholder="owner@shop.com"
+        />
+        <p className="mt-1 text-xs text-muted">Only used if you forget your password.</p>
+        {errors.email && <p className="mt-1 text-xs text-danger">{errors.email.message}</p>}
+      </div>
+
+      {existsFor && (
+        <div style={{ borderRadius: 12, padding: 12, background: "#FFF6DC", border: "1px solid #f0dc9a", color: "#6b5100" }}>
+          <p className="text-sm font-bold">You already have a Billo account</p>
+          <p className="mt-1 text-sm">This number already has a shop on Billo. Your bills and items are safe there, so log in to it instead of making a new shop.</p>
+          <a href={`/login?id=${encodeURIComponent(existsFor)}`} className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl bg-brand text-base font-bold text-white">
+            Log in to my shop
+          </a>
+          <a href={`/forgot-password?id=${encodeURIComponent(existsFor)}`} className="mt-2 flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-brand bg-white text-base font-bold text-brand">
+            Forgot password
+          </a>
+        </div>
+      )}
+
       {serverError && (
         <p className="border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger rounded-xl">{serverError}</p>
       )}
@@ -130,7 +156,7 @@ export function RegisterForm() {
       <p className="text-center text-xs text-muted">
         Already have an account?{" "}
         <a href="/login" className="font-semibold text-brand">
-          Sign in
+          Log in
         </a>
       </p>
     </form>

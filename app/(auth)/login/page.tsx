@@ -9,7 +9,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-4">
         <div className="mb-4 text-center">
           <img src="/brand/billo-logo.png" alt="Billo" className="mx-auto mb-4 h-14 w-auto" />
-          <h1 className="text-xl font-extrabold text-ink">Sign in</h1>
+          <h1 className="text-xl font-extrabold text-ink">Log in</h1>
           <p className="mt-1 text-sm text-muted">Billing &amp; sales for your shop</p>
         </div>
         <Suspense fallback={null}>

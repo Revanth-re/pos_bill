@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "@/stores/toastStore";
+import { normalizeIndianMobile } from "@/lib/phone";
 
 import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
@@ -34,7 +35,11 @@ const ROLE_LABEL: Record<Role, string> = { OWNER: "Owner", MANAGER: "Manager", C
 
 const staffSchema = z.object({
   name: z.string().min(1, "Name is required"),
-  email: z.string().email("Enter a valid email"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Enter their mobile number")
+    .refine((v) => (v.includes("@") ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) : !!normalizeIndianMobile(v)), "Enter a 10-digit mobile number (or an email)"),
   password: z.string().min(6, "At least 6 characters"),
   role: z.enum(["OWNER", "MANAGER", "CASHIER", "KITCHEN"]),
 });
@@ -268,8 +273,9 @@ function AddStaffSheet({
             {errors.name && <p className="mt-1 text-sm text-danger">{errors.name.message}</p>}
           </div>
           <div>
-            <label className="field-label">Email (used to sign in)</label>
-            <input type="email" {...register("email")} className="field" placeholder="priya@example.com" />
+            <label className="field-label">Mobile number (used to log in)</label>
+            <input type="text" inputMode="tel" {...register("email")} className="field" placeholder="98765 43210" />
+            <p className="mt-1 text-xs text-muted">Their own number. An email also works.</p>
             {errors.email && <p className="mt-1 text-sm text-danger">{errors.email.message}</p>}
           </div>
           <div>
