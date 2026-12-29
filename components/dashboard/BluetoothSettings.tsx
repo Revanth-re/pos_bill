@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bluetooth, BluetoothConnected, Printer, Zap, X } from "lucide-react";
+import { Bluetooth, BluetoothConnected, Image as ImageIcon, Printer, Zap, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { isBluetoothSupported, isIOS, BLUEFY_URL, pairBluetoothPrinter, getFastPrint, setFastPrint, reconnectSavedPrinter, choosePrinter, type PairedBluetoothDevice } from "@/lib/printing/bluetoothPairing";
+import { isBluetoothSupported, isIOS, BLUEFY_URL, pairBluetoothPrinter, getFastPrint, setFastPrint, getPicturePrint, setPicturePrint, reconnectSavedPrinter, choosePrinter, type PairedBluetoothDevice } from "@/lib/printing/bluetoothPairing";
 import { getPrinterAdapter } from "@/lib/printing/getPrinterAdapter";
 import { getCachedBillFormat, loadBillFormat } from "@/lib/printing/billFormat";
 import { SAMPLE_RECEIPT } from "@/components/pos/ReceiptPreview";
@@ -31,11 +31,19 @@ export function BluetoothSettings({
 
   // Fast printing is saved on THIS phone (each phone + printer pair can behave differently).
   const [fast, setFast] = useState(false);
+  const [picture, setPicture] = useState(false);
   const [testing, setTesting] = useState(false);
   useEffect(() => {
-    const t = window.setTimeout(() => setFast(getFastPrint()), 0);
+    const t = window.setTimeout(() => {
+      setFast(getFastPrint());
+      setPicture(getPicturePrint());
+    }, 0);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [device]);
+  function togglePicture(on: boolean) {
+    setPicturePrint(on);
+    setPicture(on);
+  }
   function toggleFast(on: boolean) {
     setFastPrint(on);
     setFast(on);
@@ -149,6 +157,18 @@ export function BluetoothSettings({
               </p>
             </div>
             <Toggle checked={fast} onChange={toggleFast} label={tr("Fast printing")} />
+          </div>
+          <div className="mt-3 flex items-start gap-3 border-t border-border pt-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+              <ImageIcon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-ink">{tr("Picture printing")}</p>
+              <p className="text-sm text-muted">
+                {tr("Turn this on if your bill prints only dotted lines or comes out blank. Needed for some mini / 2in1 printers.")}
+              </p>
+            </div>
+            <Toggle checked={picture} onChange={togglePicture} label={tr("Picture printing")} />
           </div>
           <Button variant="secondary" className="mt-3 w-full" onClick={testBill} disabled={testing}>
             <span className="inline-flex items-center gap-2">

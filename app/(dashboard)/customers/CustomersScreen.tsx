@@ -12,7 +12,7 @@ import { toast } from "@/stores/toastStore";
 import { buildStatementRows, buildStatementText, type StatementData } from "@/lib/printing/statement";
 import { rowsToBytes } from "@/lib/printing/escpos";
 import { rasterRow } from "@/lib/printing/rasterText";
-import { choosePrinter, reconnectSavedPrinter, writeToPrinter } from "@/lib/printing/bluetoothPairing";
+import { choosePrinter, getPicturePrint, reconnectSavedPrinter, writeToPrinter } from "@/lib/printing/bluetoothPairing";
 import { getCachedBillFormat } from "@/lib/printing/billFormat";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
@@ -471,7 +471,7 @@ function CustomerDetailSheet({
     try {
       if (!(await reconnectSavedPrinter())) await choosePrinter();
       const bf = getCachedBillFormat();
-      await writeToPrinter(rowsToBytes(buildStatementRows(statementData(), bf.paper, bf.charsPerLine), bf.paper, rasterRow, bf.charsPerLine));
+      await writeToPrinter(rowsToBytes(buildStatementRows(statementData(), bf.paper, bf.charsPerLine), bf.paper, rasterRow, bf.charsPerLine, getPicturePrint()));
       toast.success("Statement printed");
     } catch (e) {
       const err = e as { name?: string; message?: string };

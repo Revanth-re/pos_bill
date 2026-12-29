@@ -305,7 +305,7 @@ export function cropRasterX(img: RasterImage, align: 0 | 1 | 2): RasterImage & {
  * Rows → ESC/POS bytes. Rows that aren't plain English are drawn by `raster`
  * (on the phone); without a renderer (e.g. tests) they fall back to English-only text.
  */
-export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRenderer): Uint8Array {
+export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRenderer, allPictures = false): Uint8Array {
   const lineW = paperChars - 1; // see lineChars()
   // ESC @ reset, then tighter line spacing (26 dots instead of ~30) → about 12% less paper, same text size.
   const out: number[] = [ESC, 0x40, ESC, 0x33, 26];
@@ -327,7 +327,9 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
       pushRaster(out, w, h, bits);
     } else {
       const text = row.kind === "text" ? row.text : row.cells.map((c) => c.text).join("");
-      if (!isAscii(text) && raster) {
+      // Picture printing: some cheap "2in1" / mini printers have no built-in letters at all —
+      // letters come out blank and only the divider lines print. Then every line is drawn as a picture.
+      if ((allPictures || !isAscii(text)) && raster && text.trim()) {
         const img = raster(row, paperChars);
         if (img) {
           // Standard widths (32 / 48 chars) fill the whole paper, so left/right placement is exact.
@@ -355,11 +357,11 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
 }
 
 /** Full receipt → ESC/POS bytes. */
-export function encodeReceipt(data: ReceiptData, format: BillFormat = DEFAULT_FORMAT, raster?: RasterRenderer): Uint8Array {
-  return encodeRows(buildReceiptRows(data, format), paperWidth(format.paper, format.charsPerLine), raster);
+export function encodeReceipt(data: ReceiptData, format: BillFormat = DEFAULT_FORMAT, raster?: RasterRenderer, allPictures = false): Uint8Array {
+  return encodeRows(buildReceiptRows(data, format), paperWidth(format.paper, format.charsPerLine), raster, allPictures);
 }
 
 /** Any row list (e.g. a customer statement) → ESC/POS bytes at the given paper width. */
-export function rowsToBytes(rows: Row[], paper: "58" | "80", raster?: RasterRenderer, charsPerLine = 0): Uint8Array {
-  return encodeRows(rows, paperWidth(paper, charsPerLine), raster);
+export function rowsToBytes(rows: Row[], paper: "58" | "80", raster?: RasterRenderer, charsPerLine = 0, allPictures = false): Uint8Array {
+  return encodeRows(rows, paperWidth(paper, charsPerLine), raster, allPictures);
 }

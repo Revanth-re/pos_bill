@@ -41,3 +41,18 @@ describe("raster pictures send no blank space", () => {
     expect(bytes.length).toBe(5 + 11 + 12 * 10);
   });
 });
+
+
+describe("picture printing (printers with no built-in letters)", () => {
+  const rows = [{ kind: "text" as const, text: "TOKEN 6", align: "center" as const, size: 2 as const }, { kind: "rule" as const, ch: "-" as const }];
+  const fakeRaster = () => ({ w: 384, h: 30, bits: new Uint8Array(48 * 30) });
+  it("normal: English text goes as letters", () => {
+    const b = encodeRows(rows, 32, fakeRaster, false);
+    expect(Buffer.from(b).toString("latin1")).toContain("TOKEN 6");
+  });
+  it("picture mode: English text goes as a picture, no letters sent", () => {
+    const b = encodeRows(rows, 32, fakeRaster, true);
+    expect(Buffer.from(b).toString("latin1")).not.toContain("TOKEN 6");
+    expect(b.length).toBeGreaterThan(48 * 30);
+  });
+});

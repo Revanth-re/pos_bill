@@ -31,7 +31,7 @@ export function ShopSetupCard(props: {
   const off = Object.entries(YES).filter(([k]) => (f as unknown as Record<string, unknown>)[k] !== true).map(([, v]) => v);
   const fmt = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
   const printerLabel =
-    props.printerType === "THERMAL_58MM" || props.printerType === "THERMAL_80MM"
+    props.bluetoothName || props.printerType === "THERMAL_58MM" || props.printerType === "THERMAL_80MM"
       ? props.bluetoothName
         ? "Bluetooth thermal printer"
         : "Thermal (not paired)"

@@ -463,6 +463,35 @@ function markPrinterSlow() {
   }
 }
 
+/* ---------- Picture printing (per phone + printer) ----------
+ * Some cheap mini / "2in1" printers have no built-in letters: English text comes out blank and
+ * only the divider lines print. Picture printing draws every line as a picture instead.
+ * Default: ON for printers named "2in1" (known to need it), OFF for the rest. The owner can switch it.
+ */
+const PICTURE_PREFIX = "billo-print-picture:"; // "1" on, "0" off
+function printerName(): string {
+  return device?.name ?? getSavedPrinter()?.name ?? "";
+}
+export function getPicturePrint(): boolean {
+  try {
+    const id = device?.id ?? getSavedPrinter()?.id ?? "any";
+    const v = localStorage.getItem(PICTURE_PREFIX + id);
+    if (v === "1") return true;
+    if (v === "0") return false;
+    return /2\s*in\s*1/i.test(printerName());
+  } catch {
+    return false;
+  }
+}
+export function setPicturePrint(on: boolean) {
+  try {
+    const id = device?.id ?? getSavedPrinter()?.id ?? "any";
+    localStorage.setItem(PICTURE_PREFIX + id, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
 async function sendBytes(bytes: Uint8Array): Promise<void> {
   if (!(device?.gatt?.connected && writer)) {
     const ok = await withTimeout(reconnectSavedPrinter(), 5500).catch(() => false);
