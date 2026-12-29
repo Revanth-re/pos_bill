@@ -20,6 +20,8 @@ import type { LanguageCode } from "@/lib/i18n/translations";
 import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 import { getEntitlements } from "@/lib/subscription/service";
 import { hasFeature } from "@/lib/subscription/core";
+import { parseRange, RANGE_LABEL, istDateStr } from "@/lib/dashboard/range";
+import { DashboardRangePicker } from "@/components/dashboard/DashboardRangePicker";
 
 /** This moment, 24 hours ago (for "vs yesterday"). */
 function sameTimeYesterday() {
@@ -29,16 +31,25 @@ function sameTimeYesterday() {
 // "Today" = India-time day (servers run in UTC).
 const startOfToday = () => istDayStart();
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
   const session = await requireSession();
-  const since = startOfToday();
+  // Period chosen at the top (Today, Yesterday, Last 7 days … Custom). Default: today.
+  const period = parseRange(await searchParams);
+  const isToday = period.key === "today";
+  const since = isToday ? startOfToday() : period.from;
+  const until = isToday ? new Date(since.getTime() + 86_400_000) : period.to;
   const lang = ((await prisma.business.findUnique({ where: { id: session.businessId }, select: { language: true } }))?.language ?? "en") as LanguageCode;
 
+  const invWhere = { businessId: session.businessId, createdAt: { gte: since, lt: until }, status: { notIn: ["CANCELLED" as const, "REFUNDED" as const] } };
+  // Today (and short periods): the bills themselves. Longer periods: totals only (keeps it fast).
+  const loadRows = period.days <= 31;
   const [todayInvoices, lowStockProducts, outstandingCredit, activeSubs, insights, todayExpenses] = await Promise.all([
-    prisma.invoice.findMany({
-      where: { businessId: session.businessId, createdAt: { gte: since }, status: { notIn: ["CANCELLED", "REFUNDED"] } },
-      include: { payments: { select: { method: true, amount: true } }, items: { select: { productName: true, quantity: true, lineTotal: true, stallId: true } } },
-    }),
+    loadRows
+      ? prisma.invoice.findMany({
+          where: invWhere,
+          include: { payments: { select: { method: true, amount: true } }, items: { select: { productName: true, quantity: true, lineTotal: true, stallId: true } } },
+        })
+      : Promise.resolve([] as never[]),
     prisma.product.findMany({
       where: { businessId: session.businessId, trackInventory: true, status: "ACTIVE" },
       select: { currentStock: true, minStock: true },
@@ -49,25 +60,34 @@ export default async function DashboardPage() {
     }),
     prisma.tiffinSubscription.count({ where: { businessId: session.businessId, status: "ACTIVE" } }),
     getBusinessInsights(session.businessId),
-    prisma.expense.aggregate({ where: { businessId: session.businessId, date: { gte: since } }, _sum: { amount: true } }),
+    prisma.expense.aggregate({ where: { businessId: session.businessId, date: { gte: since, lt: until } }, _sum: { amount: true } }),
   ]);
+  // Long periods: sales, bills, payments and top items straight from the database.
+  const [bigTotals, bigPayments, bigTop] = loadRows
+    ? [null, null, null]
+    : await Promise.all([
+        prisma.invoice.aggregate({ where: invWhere, _sum: { grandTotal: true }, _count: { _all: true } }),
+        prisma.payment.groupBy({ by: ["method"], where: { invoice: invWhere }, _sum: { amount: true } }),
+        prisma.invoiceItem.groupBy({ by: ["productName"], where: { invoice: invWhere }, _sum: { quantity: true }, orderBy: { _sum: { quantity: "desc" } }, take: 3 }),
+      ]);
   const lowStockCount = lowStockProducts.filter((p) => Number(p.currentStock) <= Number(p.minStock)).length;
 
-  const todaySales = todayInvoices.reduce((sum, inv) => sum + Number(inv.grandTotal), 0);
-  const todayOrders = todayInvoices.length;
+  const todaySales = bigTotals ? Number(bigTotals._sum.grandTotal ?? 0) : todayInvoices.reduce((sum, inv) => sum + Number(inv.grandTotal), 0);
+  const todayOrders = bigTotals ? bigTotals._count._all : todayInvoices.length;
   const canViewProfit = can(session.role, "profit.view");
 
   const byMethod: Record<string, number> = { CASH: 0, UPI: 0, CARD: 0, CREDIT: 0 };
-  for (const inv of todayInvoices) for (const p of inv.payments) byMethod[p.method] += Number(p.amount);
+  if (bigPayments) for (const p of bigPayments) byMethod[p.method] += Number(p._sum.amount ?? 0);
+  else for (const inv of todayInvoices) for (const p of inv.payments) byMethod[p.method] += Number(p.amount);
   const paidTotal = Object.values(byMethod).reduce((a, b) => a + b, 0);
   const payments = (["CASH", "UPI", "CARD", "CREDIT"] as const).map((m) => ({
     label: m === "CASH" ? "Cash" : m === "UPI" ? "UPI" : m === "CARD" ? "Card" : "Credit",
     value: formatINR(byMethod[m]),
     share: paidTotal > 0 ? (byMethod[m] / paidTotal) * 100 : 0,
   }));
-  // Same time yesterday (India time) → "vs yesterday" on the sales card.
-  const yStart = new Date(since.getTime() - 86_400_000);
-  const yNow = sameTimeYesterday();
+  // Today: vs the same time yesterday. Other periods: vs the same-length period just before.
+  const yStart = isToday ? new Date(since.getTime() - 86_400_000) : period.prevFrom;
+  const yNow = isToday ? sameTimeYesterday() : new Date(period.prevTo.getTime() - 1);
   const ySales = await prisma.invoice.aggregate({
     where: { businessId: session.businessId, createdAt: { gte: yStart, lte: yNow }, status: { notIn: ["CANCELLED", "REFUNDED"] } },
     _sum: { grandTotal: true },
@@ -77,12 +97,14 @@ export default async function DashboardPage() {
   // Top 3 items today (by quantity).
   const qtyByItem = new Map<string, number>();
   for (const inv of todayInvoices) for (const it of inv.items) qtyByItem.set(it.productName, (qtyByItem.get(it.productName) ?? 0) + Number(it.quantity));
-  const topItems = [...qtyByItem.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([name, qty]) => ({ name, qty: Math.round(qty * 100) / 100 }));
+  const topItems = bigTop
+    ? bigTop.map((r) => ({ name: r.productName, qty: Math.round(Number(r._sum.quantity ?? 0) * 100) / 100 }))
+    : [...qtyByItem.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, qty]) => ({ name, qty: Math.round(qty * 100) / 100 }));
   const [quickInsights, ratingMilestone, productCount] = await Promise.all([
-    getQuickInsights(session.businessId, todayInvoices, todaySales),
+    isToday ? getQuickInsights(session.businessId, todayInvoices, todaySales) : Promise.resolve([] as string[]),
     session.role === "OWNER" ? pendingRatingMilestone(session.businessId) : Promise.resolve(null),
     getMenuScope(session.businessId).then((m) => prisma.product.count({ where: { businessId: { in: m.ids } } })),
   ]);
@@ -102,11 +124,11 @@ export default async function DashboardPage() {
   // Stalls: today's sales / cash / UPI per stall
   const stallsCfg = await getStalls(session.businessId);
   const byStall =
-    stallsCfg.enabled && stallsCfg.stalls.length
+    stallsCfg.enabled && stallsCfg.stalls.length && loadRows
       ? totalsByStall(
           todayInvoices,
           stallsCfg.all,
-          await prisma.expense.findMany({ where: { businessId: session.businessId, date: { gte: since } }, select: { amount: true, stallId: true } })
+          await prisma.expense.findMany({ where: { businessId: session.businessId, date: { gte: since, lt: until } }, select: { amount: true, stallId: true } })
         )
       : [];
 
@@ -114,6 +136,8 @@ export default async function DashboardPage() {
     <div className="mx-auto w-full max-w-7xl space-y-6 p-4 lg:p-6">
       {productCount === 0 && canAddProducts && !setup && <AddProductsNudge />}
       <DashboardText
+        period={{ key: period.key, label: RANGE_LABEL[period.key], from: period.fromStr, to: period.toStr }}
+        rangePicker={<DashboardRangePicker current={period.key} from={period.fromStr} to={period.toStr} today={istDateStr(new Date())} />}
         firstName={session.name.split(" ")[0]}
         todaySales={formatINR(todaySales)}
         todayOrders={String(todayOrders)}
@@ -147,7 +171,7 @@ export default async function DashboardPage() {
       {byStall.length > 0 && (
         <section>
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-lg font-extrabold text-ink">{trPhrase("Today by stall", lang)}</h2>
+            <h2 className="text-lg font-extrabold text-ink">{isToday ? trPhrase("Today by stall", lang) : `${trPhrase("By stall", lang)} · ${trPhrase(RANGE_LABEL[period.key], lang)}`}</h2>
             <Link href="/sales" className="flex items-center gap-0.5 text-sm font-bold text-brand">{trPhrase("Details", lang)} <ChevronRight className="inline h-4 w-4 shrink-0 align-[-3px]" strokeWidth={3} aria-hidden /></Link>
           </div>
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">

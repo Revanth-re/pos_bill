@@ -75,7 +75,16 @@ function install() {
       store.clear();
       gen++;
       dirty = true;
-      return realFetch(input, init).finally(() => {
+      return realFetch(input, init)
+        .then((res) => {
+          // Login no longer valid (password changed / reset, or staff disabled) → log in again
+          // instead of showing "Not authenticated" on a button.
+          if (res.status === 401 && !url.pathname.startsWith("/api/auth") && !url.pathname.startsWith("/api/session-reset")) {
+            window.location.href = "/api/session-reset?expired=1";
+          }
+          return res;
+        })
+        .finally(() => {
         // Clear again once the server has saved it (a read may have slipped in meanwhile).
         store.clear();
         gen++;

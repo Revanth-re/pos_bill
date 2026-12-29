@@ -18,6 +18,8 @@ interface Insight {
 }
 
 export function DashboardText({
+  period = { key: "today", label: "Today", from: "", to: "" },
+  rangePicker,
   firstName,
   todaySales,
   todayOrders,
@@ -38,6 +40,9 @@ export function DashboardText({
   setup = null,
   expense = null,
 }: {
+  /** Period chosen at the top (Today, Last 7 days …). */
+  period?: { key: string; label: string; from: string; to: string };
+  rangePicker?: ReactNode;
   firstName: string;
   todaySales: string;
   todayOrders: string;
@@ -85,6 +90,14 @@ export function DashboardText({
   const setupOpen =
     !!setup && printerSkipped !== null && !(setup.hasProducts && (setup.printerConnected || printerSkipped) && setup.hasExpense);
   const PAY_COLORS = ["#075E63", "#F2D21B", "#5BA8A6", "#C9A900"];
+  const isToday = period.key === "today";
+  const fmtDay = (s: string) => {
+    if (!s) return "";
+    const [y, m, d] = s.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  };
+  const dates = period.from && period.from !== period.to ? `${fmtDay(period.from)} – ${fmtDay(period.to)}` : fmtDay(period.from);
+  const salesTitle = isToday ? t("dashboard.todaySales") : `${tr("Sales")} · ${tr(period.label)}`;
 
   return (
     <>
@@ -92,9 +105,14 @@ export function DashboardText({
         {t("dashboard.greeting")}, {firstName}
       </h1>
 
+      {rangePicker}
+
       {/* Today in one card: sales, bills, average, vs yesterday, and how customers paid */}
       <div className="relative overflow-hidden rounded-2xl bg-brand-dark text-white shadow-md" style={{ padding: "16px 18px" }}>
-        <p className="text-white/70" style={{ fontSize: 13, fontWeight: 600 }}>{t("dashboard.todaySales")}</p>
+        <p className="text-white/70" style={{ fontSize: 13, fontWeight: 600 }}>
+          {salesTitle}
+          {!isToday && dates && <span style={{ fontWeight: 500 }}> · {dates}</span>}
+        </p>
         <p className="leading-tight tabular text-accent" style={{ fontSize: "clamp(1.7rem, 6vw, 2rem)", fontWeight: 700, letterSpacing: "-0.01em", marginTop: 2 }}>{todaySales.replace(/\.00$/, "")}</p>
         <div className="flex flex-wrap items-center text-white/85" style={{ gap: "4px 12px", marginTop: 4, fontSize: 13 }}>
           <span>
@@ -108,7 +126,9 @@ export function DashboardText({
           {vsYesterday !== null && (
             <span className="flex items-center gap-1" style={{ color: vsYesterday >= 0 ? "#9BE3C0" : "#FCA5A5" }}>
               {vsYesterday >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-              {tr("{n}% vs yesterday", { n: `${vsYesterday >= 0 ? "+" : ""}${vsYesterday}` })}
+              {isToday || period.key === "yesterday"
+                ? tr(isToday ? "{n}% vs yesterday" : "{n}% vs day before", { n: `${vsYesterday >= 0 ? "+" : ""}${vsYesterday}` })
+                : tr("{n}% vs previous {d} days", { n: `${vsYesterday >= 0 ? "+" : ""}${vsYesterday}`, d: String(daysOf(period.from, period.to)) })}
             </span>
           )}
         </div>
@@ -143,6 +163,7 @@ export function DashboardText({
         expense &&
         printerSkipped !== null && (
           <ExpenseLine
+            periodLabel={isToday ? undefined : tr(period.label)}
             todayExpenseAmount={expense.todayExpenseAmount}
             todaySalesAmount={expense.todaySalesAmount}
             showProfit={canViewProfit}
@@ -154,7 +175,7 @@ export function DashboardText({
 
       {topItems.length > 0 && (
         <div className="card overflow-hidden" style={{ padding: 0 }}>
-          <p className="border-b border-border text-sm font-extrabold text-ink" style={{ padding: "10px 16px" }}>{tr("Top items today")}</p>
+          <p className="border-b border-border text-sm font-extrabold text-ink" style={{ padding: "10px 16px" }}>{isToday ? tr("Top items today") : `${tr("Top items")} · ${tr(period.label)}`}</p>
           <ul className="divide-y divide-border">
             {topItems.map((it) => (
               <li key={it.name} className="flex items-center justify-between gap-3" style={{ padding: "10px 16px" }}>
@@ -183,7 +204,7 @@ export function DashboardText({
       {!setupOpen && <ConnectPrinterCard />}
 
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3">
-        {todayExpenses && !expense && <Kpi label="Today's expenses" value={todayExpenses} />}
+        {todayExpenses && !expense && <Kpi label={isToday ? tr("Today's expenses") : `${tr("Expenses")} · ${tr(period.label)}`} value={todayExpenses} />}
         <Kpi label={t("dashboard.outstandingCredit")} value={outstandingCredit} />
         <Kpi label={t("dashboard.activeTiffin")} value={activeSubs} />
       </div>
@@ -226,6 +247,12 @@ export function DashboardText({
       </div>
     </>
   );
+}
+
+/** Days between two YYYY-MM-DD dates, both included. */
+function daysOf(from: string, to: string) {
+  if (!from || !to) return 1;
+  return Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1);
 }
 
 function Kpi({ label, value, accent, big }: { label: string; value: string; accent?: "brand" | "danger"; big?: boolean }) {

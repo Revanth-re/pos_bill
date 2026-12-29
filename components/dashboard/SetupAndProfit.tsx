@@ -118,7 +118,7 @@ export function GetStartedCard({ state, printerSkipped, onSkipPrinter, categorie
 }
 
 /** Old shops: one slim line. No expense today → "See real profit + Add". After adding → today's profit. */
-export function ExpenseLine({ todayExpenseAmount, todaySalesAmount, showProfit, categories, fmt }: { todayExpenseAmount: number; todaySalesAmount: number; showProfit: boolean; categories: { id: string; name: string }[]; fmt: { sales: string; expenses: string; profit: string } }) {
+export function ExpenseLine({ todayExpenseAmount, todaySalesAmount, showProfit, categories, fmt, periodLabel }: { todayExpenseAmount: number; todaySalesAmount: number; showProfit: boolean; categories: { id: string; name: string }[]; fmt: { sales: string; expenses: string; profit: string }; /** e.g. "Last 7 days" (undefined = today) */ periodLabel?: string }) {
   const tr = useTr();
   const [sheet, setSheet] = useState(false);
   const none = todayExpenseAmount <= 0;
@@ -130,14 +130,16 @@ export function ExpenseLine({ todayExpenseAmount, todaySalesAmount, showProfit, 
           <span className="bg-brand text-white" style={{ ...iconBox(false), background: "var(--brand)", color: "#fff" }}><Wallet className="h-4 w-4" /></span>
           <span style={{ flex: 1, minWidth: 0 }}>
             <span className="block font-extrabold text-ink" style={{ fontSize: 14 }}>{tr("See real profit")}</span>
-            <span className="block truncate text-ink-soft" style={{ fontSize: 12 }}>{tr("Add today's milk, gas, vegetables")}</span>
+            <span className="block truncate text-ink-soft" style={{ fontSize: 12 }}>{periodLabel ? `${tr("No expenses added")} · ${periodLabel}` : tr("Add today's milk, gas, vegetables")}</span>
           </span>
           <button type="button" onClick={() => setSheet(true)} className="bg-brand text-white" style={{ ...smallBtn, height: 36 }}>+ {tr("Add")}</button>
         </div>
       ) : (
         <div className="bg-surface border border-border" style={{ display: "flex", alignItems: "center", gap: 10, borderRadius: 14, padding: "8px 8px 8px 14px" }}>
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span className="block text-muted" style={{ fontSize: 12 }}>{showProfit ? tr("Today's profit") : tr("Today's expenses")}</span>
+            <span className="block text-muted" style={{ fontSize: 12 }}>
+              {periodLabel ? `${showProfit ? tr("Profit") : tr("Expenses")} · ${periodLabel}` : showProfit ? tr("Today's profit") : tr("Today's expenses")}
+            </span>
             <span style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
               <span className="tabular" style={{ fontSize: 19, fontWeight: 800, color: showProfit ? (profit < 0 ? "#B42318" : "#1A7F45") : "var(--ink)" }}>{showProfit ? fmt.profit : fmt.expenses}</span>
               {showProfit && <span className="tabular text-muted" style={{ fontSize: 11.5 }}>{tr("{sales} − {spent} spent", { sales: fmt.sales, spent: fmt.expenses })}</span>}

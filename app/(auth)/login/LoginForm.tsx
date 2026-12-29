@@ -165,6 +165,9 @@ export function LoginForm() {
 
   return (
     <div className="space-y-4 border border-border bg-surface rounded-2xl shadow-sm p-5">
+      {searchParams.get("expired") === "1" && (
+        <p className="rounded-xl bg-paper p-3 text-sm font-semibold text-ink">Your login expired (the password was changed). Please log in again.</p>
+      )}
       {searchParams.get("deleted") === "1" && (
         <p className="rounded-xl bg-success/10 p-3 text-sm font-semibold text-success">Your Billo account and all its data have been deleted.</p>
       )}

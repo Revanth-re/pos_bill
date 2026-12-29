@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 // Clears a stale login (session cookie for a shop that doesn't exist any more) and goes to /login.
 export function GET(req: Request) {
-  const res = NextResponse.redirect(new URL("/login", req.url));
+  const expired = new URL(req.url).searchParams.get("expired") === "1";
+  const res = NextResponse.redirect(new URL(expired ? "/login?expired=1" : "/login", req.url));
   for (const name of [
     "authjs.session-token",
     "__Secure-authjs.session-token",
