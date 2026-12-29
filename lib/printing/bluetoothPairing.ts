@@ -419,24 +419,45 @@ function resetConnection() {
   writer = null;
 }
 
-/* ---------- Fast printing (opt-in, per phone) ----------
+/* ---------- Fast printing (ON by default, per phone + printer) ----------
  * Normal: 20-byte Bluetooth packets — works on every printer, but a Tamil / Telugu bill
- * (sent as a picture) can take 10-20 s. Fast: 180-byte packets — about 5-8x quicker on
- * printers that accept them. Some cheap printers don't, so it's off until the owner tries
- * it with a test bill. If a fast write fails, Billo switches back to Normal by itself.
+ * (sent as a picture) took 10-20 s. Fast: 180-byte packets — about 8x quicker, so most
+ * bills print in 1-2 s. Fast is now ON for everyone. If a printer refuses big packets,
+ * Billo remembers that printer as "slow" and uses Normal for it only (other printers
+ * stay fast). The owner can still switch it off in Settings.
  */
-const FAST_KEY = "billo-print-fast";
+const FAST_KEY = "billo-print-fast"; // "0" = owner turned it off; anything else = on
+const SLOW_PREFIX = "billo-print-slow:"; // printers that failed with big packets
+function printerKey(): string | null {
+  const id = device?.id ?? getSavedPrinter()?.id ?? null;
+  return id ? SLOW_PREFIX + id : null;
+}
 export function getFastPrint(): boolean {
   try {
-    return localStorage.getItem(FAST_KEY) === "1";
+    if (localStorage.getItem(FAST_KEY) === "0") return false;
+    const k = printerKey();
+    return !(k && localStorage.getItem(k) === "1");
   } catch {
     return false;
   }
 }
 export function setFastPrint(on: boolean) {
   try {
-    if (on) localStorage.setItem(FAST_KEY, "1");
-    else localStorage.removeItem(FAST_KEY);
+    const k = printerKey();
+    if (on) {
+      localStorage.setItem(FAST_KEY, "1");
+      if (k) localStorage.removeItem(k);
+    } else localStorage.setItem(FAST_KEY, "0");
+  } catch {
+    /* ignore */
+  }
+}
+/** This printer didn't take big packets: use Normal for it from now on. */
+function markPrinterSlow() {
+  try {
+    const k = printerKey();
+    if (k) localStorage.setItem(k, "1");
+    else localStorage.setItem(FAST_KEY, "0");
   } catch {
     /* ignore */
   }
@@ -471,8 +492,8 @@ async function sendBytes(bytes: Uint8Array): Promise<void> {
       }
     }
   } catch (e) {
-    // This printer didn't take big packets → back to Normal for good; writeToPrinter retries once.
-    if (fast) setFastPrint(false);
+    // This printer didn't take big packets → Normal for this printer; writeToPrinter retries once.
+    if (fast) markPrinterSlow();
     throw e;
   }
 }
