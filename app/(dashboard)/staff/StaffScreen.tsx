@@ -35,11 +35,8 @@ const ROLE_LABEL: Record<Role, string> = { OWNER: "Owner", MANAGER: "Manager", C
 
 const staffSchema = z.object({
   name: z.string().min(1, "Name is required"),
-  email: z
-    .string()
-    .trim()
-    .min(1, "Enter their mobile number")
-    .refine((v) => (v.includes("@") ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) : !!normalizeIndianMobile(v)), "Enter a 10-digit mobile number (or an email)"),
+  // Their mobile number — they log in with it (sent to the API as "email" for old app versions).
+  email: z.string().trim().min(1, "Enter their mobile number").refine((v) => !!normalizeIndianMobile(v), "Enter a 10-digit mobile number"),
   password: z.string().min(6, "At least 6 characters"),
   role: z.enum(["OWNER", "MANAGER", "CASHIER", "KITCHEN"]),
 });
@@ -273,9 +270,12 @@ function AddStaffSheet({
             {errors.name && <p className="mt-1 text-sm text-danger">{errors.name.message}</p>}
           </div>
           <div>
-            <label className="field-label">Mobile number (used to log in)</label>
-            <input type="text" inputMode="tel" {...register("email")} className="field" placeholder="98765 43210" />
-            <p className="mt-1 text-xs text-muted">Their own number. An email also works.</p>
+            <label className="field-label">Mobile number (they log in with this)</label>
+            <div style={{ display: "flex" }}>
+              <span className="flex items-center rounded-l-xl border border-r-0 border-border bg-paper px-3 text-base font-semibold text-ink-soft">+91</span>
+              <input type="tel" inputMode="numeric" autoComplete="off" maxLength={14} {...register("email")} className="field" style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }} placeholder="98765 43210" />
+            </div>
+            <p className="mt-1 text-xs text-muted">Their own mobile number. Each person needs a different number.</p>
             {errors.email && <p className="mt-1 text-sm text-danger">{errors.email.message}</p>}
           </div>
           <div>

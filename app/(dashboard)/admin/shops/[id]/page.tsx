@@ -40,6 +40,7 @@ const ACTION: Record<string, { label: string; color: string }> = {
   PRODUCT_PRICE_CHANGED: { label: "Changed a price", color: "#0f766e" },
   STAFF_ADDED: { label: "Added a staff login", color: "#6d28d9" },
   STAFF_PASSWORD_RESET: { label: "Reset a staff password", color: "#6d28d9" },
+  PASSWORD_CHANGED: { label: "Changed own password", color: "#6d28d9" },
   SETTINGS_UPDATED: { label: "Changed settings", color: "#2563eb" },
   SHIFT_OPENED: { label: "Opened a shift", color: "#2563eb" },
   SHIFT_CLOSED: { label: "Closed a shift", color: "#2563eb" },

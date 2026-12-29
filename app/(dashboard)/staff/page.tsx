@@ -20,8 +20,8 @@ export default async function StaffPage() {
       initialStaff={staff.map((s) => ({
         id: s.id,
         name: s.user.name,
-        // What they log in with: email, or the mobile number for mobile-only logins.
-        email: shownEmail(s.user.email) || (s.user.phone ? s.user.phone.replace(/^\+91/, "") : ""),
+        // What they log in with: mobile number (old staff without one: their email).
+        email: s.user.phone ? s.user.phone.replace(/^\+91/, "") : shownEmail(s.user.email),
         role: s.role,
         status: s.status,
         billCount: s._count.invoices,

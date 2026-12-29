@@ -8,6 +8,7 @@ import { T } from "@/components/i18n/T";
 import { User, Building2, ShieldCheck, Mail, Phone } from "lucide-react";
 import { shownEmail } from "@/lib/auth/identity";
 import { AddEmailCard } from "./AddEmailCard";
+import { ChangePasswordCard } from "./ChangePasswordCard";
 
 export default async function ProfilePage() {
   const session = await requireSession();
@@ -49,7 +50,9 @@ export default async function ProfilePage() {
         <InfoRow icon={User} label="Staff ID" value={session.staffId} mono />
       </div>
 
-      {!email && <AddEmailCard />}
+      <ChangePasswordCard />
+
+      {!email && session.role === "OWNER" && <AddEmailCard />}
 
       <HideWhenInstalled>
       <section className="rounded-2xl border border-brand/30 bg-surface p-4 shadow-sm">
