@@ -44,11 +44,15 @@ export interface BillFormat {
    * Settings has a "width test" print to find the right number.
    */
   charsPerLine: number;
+  /** Letter size on the printed bill. Larger = fewer letters per line (printed as a picture). */
+  textSize: "normal" | "large" | "xlarge";
+  /** Space between lines on the printed bill. */
+  lineGap: "compact" | "normal" | "relaxed";
   /** After payment: "always" print the bill, "ask" (show the Print button, don't auto-print) or "never" (just save — tea/juice shops). */
   printMode: "always" | "ask" | "never";
 }
 
-type Preset = Omit<BillFormat, "template" | "paper" | "headerNote" | "footerNote" | "logo" | "showLogo" | "billLanguage" | "charsPerLine" | "printMode"> & { showLogo?: boolean };
+type Preset = Omit<BillFormat, "template" | "paper" | "headerNote" | "footerNote" | "logo" | "showLogo" | "billLanguage" | "charsPerLine" | "printMode" | "textSize" | "lineGap"> & { showLogo?: boolean };
 
 export const TEMPLATES: { id: TemplateId; name: string; description: string; preset: Preset }[] = [
   {
@@ -99,6 +103,8 @@ export const DEFAULT_FORMAT: BillFormat = {
   billLanguage: "en",
   charsPerLine: 0,
   printMode: "always",
+  textSize: "normal",
+  lineGap: "normal",
   ...TEMPLATES[3].preset,
 };
 
@@ -124,6 +130,8 @@ export function normalizeFormat(raw: unknown): BillFormat {
   const c = Math.round(out.charsPerLine);
   out.charsPerLine = !c ? 0 : out.paper === "58" ? (c >= 24 && c <= 32 ? c : 0) : c >= 36 && c <= 48 ? c : 0;
   if (!["always", "ask", "never"].includes(out.printMode)) out.printMode = "always";
+  if (!["normal", "large", "xlarge"].includes(out.textSize)) out.textSize = "normal";
+  if (!["compact", "normal", "relaxed"].includes(out.lineGap)) out.lineGap = "normal";
   out.headerNote = out.headerNote.slice(0, 120);
   out.footerNote = out.footerNote.slice(0, 120);
   return out;

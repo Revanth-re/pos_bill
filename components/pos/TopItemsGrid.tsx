@@ -5,8 +5,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { CartProduct } from "@/stores/cartStore";
 import { TOP_PAGE_SIZE } from "@/lib/pos/topItems";
 import { useTr } from "@/lib/i18n/useTr";
-import { usePosActions } from "./posActions";
-import { ProductTile } from "./ProductGrid";
+import { groupBySize, usePosActions } from "./posActions";
+import { ProductTile, SizeGroupTile } from "./ProductGrid";
 
 /**
  * Owner-picked top items: big cards, 6 per page so they all fit on a phone screen
@@ -21,9 +21,11 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
   const [page, setPage] = useState(0);
   const touchX = useRef<number | null>(null);
 
-  const pages = Math.max(1, Math.ceil(products.length / perPage));
+  // Half / Full of the same dish → one tile here too.
+  const entries = groupBySize(products);
+  const pages = Math.max(1, Math.ceil(entries.length / perPage));
   const current = Math.min(page, pages - 1);
-  const shown = products.slice(current * perPage, current * perPage + perPage);
+  const shown = entries.slice(current * perPage, current * perPage + perPage);
   const go = (p: number) => setPage(Math.max(0, Math.min(pages - 1, p)));
 
   return (
@@ -40,9 +42,9 @@ export function TopItemsGrid({ products }: { products: CartProduct[] }) {
         className={view === "compact" ? "grid grid-cols-3 gap-2 lg:grid-cols-4" : "grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3"}
         style={names ? { gap: 6 } : undefined}
       >
-        {shown.map((product) => (
-          <ProductTile key={product.id} product={product} big />
-        ))}
+        {shown.map((e) =>
+          e.kind === "one" ? <ProductTile key={e.product.id} product={e.product} big /> : <SizeGroupTile key={"g:" + e.group} group={e.group} members={e.members} big />
+        )}
       </div>
 
       {pages > 1 && (

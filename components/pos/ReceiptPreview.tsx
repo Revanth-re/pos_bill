@@ -1,16 +1,19 @@
 "use client";
 
 import { Scissors } from "lucide-react";
-import { buildReceiptRows, isAscii, lineChars } from "@/lib/printing/escpos";
+import { buildReceiptRows, isAscii, layoutChars, paperWidth } from "@/lib/printing/escpos";
 import type { BillFormat } from "@/lib/printing/billFormat";
 import type { ReceiptData } from "@/lib/printing/types";
 import { cn } from "@/lib/utils";
 
 /** Pixel-faithful preview of the thermal bill — built from the same rows the printer receives. */
 export function ReceiptPreview({ data, format, className }: { data: ReceiptData; format: BillFormat; className?: string }) {
-  const W = lineChars(format.paper, format.charsPerLine);
+  // Same letters per line as the printer: bigger bill letters → fewer letters, drawn bigger on the same paper.
+  const layout = layoutChars(format);
+  const W = layout - 1;
   const rows = buildReceiptRows(data, format);
-  const fontSize = format.paper === "58" ? 12.5 : 10.5;
+  const fontSize = (format.paper === "58" ? 12.5 : 10.5) * (paperWidth(format.paper, format.charsPerLine) / layout);
+  const lineHeight = format.lineGap === "compact" ? 1.25 : format.lineGap === "relaxed" ? 1.7 : 1.45;
 
   return (
     <div className={cn("flex justify-center overflow-x-auto py-1 [filter:drop-shadow(0_6px_16px_rgba(6,72,76,0.14))]", className)}>
@@ -21,7 +24,7 @@ export function ReceiptPreview({ data, format, className }: { data: ReceiptData;
           fontFamily:
             "'Courier New', ui-monospace, monospace, 'Noto Sans Telugu', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Nirmala UI', sans-serif",
           fontSize,
-          lineHeight: 1.35,
+          lineHeight,
         }}
       >
         <div style={{ width: `${W}ch` }}>

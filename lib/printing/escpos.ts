@@ -34,7 +34,20 @@ export interface RasterImage {
   h: number;
   bits: Uint8Array;
 }
-export type RasterRenderer = (row: Extract<Row, { kind: "text" | "cols" }>, paperChars: number) => RasterImage | null;
+/** dots = real paper width in printer dots (default paperChars × 12); pad = blank dots kept above/below a line. */
+export type RasterOpts = { dots?: number; pad?: number };
+export type RasterRenderer = (row: Extract<Row, { kind: "text" | "cols" }>, paperChars: number, opts?: RasterOpts) => RasterImage | null;
+
+/** Bill letter size → how many letters fit per line (bigger letters = fewer per line). */
+const SIZE_FACTOR = { normal: 1, large: 0.82, xlarge: 0.7 } as const;
+/** Line gap → printer line spacing (dots) for letters, and blank dots around picture lines. */
+const GAP = { compact: { spacing: 26, pad: 2 }, normal: { spacing: 32, pad: 5 }, relaxed: { spacing: 40, pad: 9 } } as const;
+
+/** Letters per line used to lay out the bill (= paper width for Normal size). */
+export function layoutChars(format: Pick<BillFormat, "paper" | "charsPerLine"> & Partial<Pick<BillFormat, "textSize">>): number {
+  const base = paperWidth(format.paper, format.charsPerLine);
+  return Math.round(base * SIZE_FACTOR[format.textSize ?? "normal"]);
+}
 
 /** Full printer width in characters (Font A, 12 dots each): 58mm = 32, 80mm = 48. */
 export function paperWidth(paper: "58" | "80", charsPerLine = 0) {
@@ -123,7 +136,8 @@ const rateStr = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 const shortDate = (s: string) => s.replace(/^(\d{1,2})\/(\d{1,2})\/\d{2}(\d{2}),?\s*/, "$1/$2/$3 ");
 
 export function buildReceiptRows(data: ReceiptData, format: BillFormat = DEFAULT_FORMAT): Row[] {
-  const W = lineChars(format.paper, format.charsPerLine);
+  // Bigger letters → fewer letters per line (lineChars rule: one less than what fits).
+  const W = layoutChars(format) - 1;
   const L = billLabels(format.billLanguage);
   const rows: Row[] = [];
   const t = (text: string, align: Align = "left", bold = false, size: 1 | 2 | 3 = 1) =>
@@ -305,10 +319,20 @@ export function cropRasterX(img: RasterImage, align: 0 | 1 | 2): RasterImage & {
  * Rows → ESC/POS bytes. Rows that aren't plain English are drawn by `raster`
  * (on the phone); without a renderer (e.g. tests) they fall back to English-only text.
  */
-export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRenderer, allPictures = false): Uint8Array {
+export function encodeRows(
+  rows: Row[],
+  paperChars: number,
+  raster?: RasterRenderer,
+  allPictures = false,
+  opts: { layoutChars?: number; gap?: keyof typeof GAP } = {}
+): Uint8Array {
   const lineW = paperChars - 1; // see lineChars()
-  // ESC @ reset, then tighter line spacing (26 dots instead of ~30) → about 12% less paper, same text size.
-  const out: number[] = [ESC, 0x40, ESC, 0x33, 26];
+  // Bigger letters: rows are laid out with fewer letters, drawn as pictures across the full paper width.
+  const layout = opts.layoutChars && opts.layoutChars < paperChars ? opts.layoutChars : paperChars;
+  const gap = GAP[opts.gap ?? "compact"];
+  const rasterOpts: RasterOpts = { dots: paperChars * 12, pad: gap.pad };
+  // ESC @ reset, then the chosen line spacing (compact 26 dots → less paper; relaxed 40 → easier to read).
+  const out: number[] = [ESC, 0x40, ESC, 0x33, gap.spacing];
   for (const row of rows) {
     if (row.kind === "feed") out.push(ESC, 0x4a, 80); // feed ~10mm so the bill clears the tear bar
     else if (row.kind === "cut") out.push(GS, 0x56, 0x42, 0x00);
@@ -329,8 +353,8 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
       const text = row.kind === "text" ? row.text : row.cells.map((c) => c.text).join("");
       // Picture printing: some cheap "2in1" / mini printers have no built-in letters at all —
       // letters come out blank and only the divider lines print. Then every line is drawn as a picture.
-      if ((allPictures || !isAscii(text)) && raster && text.trim()) {
-        const img = raster(row, paperChars);
+      if ((allPictures || layout < paperChars || !isAscii(text)) && raster && text.trim()) {
+        const img = raster(row, layout, rasterOpts);
         if (img) {
           // Standard widths (32 / 48 chars) fill the whole paper, so left/right placement is exact.
           // Custom widths are narrower and printed centred → only cut evenly from both sides there.
@@ -343,7 +367,7 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
       }
       const sz = row.kind === "text" ? row.size ?? 1 : 1;
       // Never send more characters than fit on one line (double/triple width counts 2×/3×).
-      const max = Math.floor(lineW / sz);
+      const max = Math.floor((layout - 1) / sz);
       const line = (row.kind === "text" ? toAscii(row.text) : colsToLine(row.cells)).replace(/\s+$/, "").slice(0, max);
       out.push(ESC, 0x61, row.kind === "text" && row.align === "center" ? 1 : row.kind === "text" && row.align === "right" ? 2 : 0);
       out.push(ESC, 0x45, row.bold ? 1 : 0);
@@ -358,7 +382,10 @@ export function encodeRows(rows: Row[], paperChars: number, raster?: RasterRende
 
 /** Full receipt → ESC/POS bytes. */
 export function encodeReceipt(data: ReceiptData, format: BillFormat = DEFAULT_FORMAT, raster?: RasterRenderer, allPictures = false): Uint8Array {
-  return encodeRows(buildReceiptRows(data, format), paperWidth(format.paper, format.charsPerLine), raster, allPictures);
+  return encodeRows(buildReceiptRows(data, format), paperWidth(format.paper, format.charsPerLine), raster, allPictures, {
+    layoutChars: layoutChars(format),
+    gap: format.lineGap ?? "normal",
+  });
 }
 
 /** Any row list (e.g. a customer statement) → ESC/POS bytes at the given paper width. */

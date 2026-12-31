@@ -232,6 +232,31 @@ export function BillFormatSettings({
             ]}
             onChange={(v) => set("tokenSize", v as BillFormat["tokenSize"])}
           />
+          <Segment
+            label="Letter size"
+            value={format.textSize}
+            disabled={!canEdit}
+            options={[
+              { value: "normal", label: "Normal" },
+              { value: "large", label: "Large" },
+              { value: "xlarge", label: "Extra large" },
+            ]}
+            onChange={(v) => set("textSize", v as BillFormat["textSize"])}
+          />
+          <Segment
+            label="Line gap"
+            value={format.lineGap}
+            disabled={!canEdit}
+            options={[
+              { value: "compact", label: "Compact" },
+              { value: "normal", label: "Normal" },
+              { value: "relaxed", label: "Relaxed" },
+            ]}
+            onChange={(v) => set("lineGap", v as BillFormat["lineGap"])}
+          />
+          <p className="text-xs text-muted sm:col-span-2" style={{ marginTop: -6 }}>
+            {tr("Large letters are easier to read. They print as a picture, so a bill takes a second longer. Relaxed gap uses a little more paper.")}
+          </p>
           <div className="sm:col-span-2">
             <Segment
               label="After payment"

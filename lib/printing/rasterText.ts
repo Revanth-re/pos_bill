@@ -1,6 +1,6 @@
 "use client";
 
-import type { RasterImage, RasterRenderer, Row } from "./escpos";
+import type { RasterImage, RasterOpts, RasterRenderer, Row } from "./escpos";
 
 /**
  * Draws a bill row (any language) with the phone's own fonts and converts it to a
@@ -34,12 +34,16 @@ function wrapByWidth(ctx: CanvasRenderingContext2D, text: string, maxW: number):
   return lines.length ? lines : [""];
 }
 
-export const rasterRow: RasterRenderer = (row: Extract<Row, { kind: "text" | "cols" }>, paperChars: number): RasterImage | null => {
+export const rasterRow: RasterRenderer = (row: Extract<Row, { kind: "text" | "cols" }>, paperChars: number, opts?: RasterOpts): RasterImage | null => {
   const measure = ctx2d();
   if (!measure) return null;
-  const W = paperChars * DOTS_PER_CHAR;
+  // Paper width in dots; with bigger bill letters fewer letters share it, so each letter gets more dots.
+  const W = Math.floor((opts?.dots ?? paperChars * DOTS_PER_CHAR) / 8) * 8;
+  const dpc = W / paperChars;
+  const k = dpc / DOTS_PER_CHAR;
   const size = row.kind === "text" ? row.size ?? 1 : 1;
-  const { px, lh } = SIZES[size];
+  const px = Math.round(SIZES[size].px * k);
+  const lh = Math.round(SIZES[size].lh * k);
   const font = `${row.bold ? "700" : "400"} ${px}px ${FONT_FAMILY}`;
   const scaleY = row.tall ? 2 : 1;
   measure.font = font;
@@ -52,7 +56,7 @@ export const rasterRow: RasterRenderer = (row: Extract<Row, { kind: "text" | "co
   } else {
     let x = 0;
     const cols = row.cells.map((c) => {
-      const cw = c.w * DOTS_PER_CHAR;
+      const cw = c.w * dpc;
       const pieces = c.w === 0 ? [""] : c.align === "right" ? [c.text] : wrapByWidth(measure, c.text, cw - 8);
       const col = { pieces, x, w: cw, align: (c.align ?? "left") as "left" | "right" };
       x += cw;
@@ -103,7 +107,7 @@ export const rasterRow: RasterRenderer = (row: Extract<Row, { kind: "text" | "co
       }
   // Trim empty rows above/below the text (keeps a small gap) → fewer bytes → faster printing.
   if (bottom < 0) return { w: W, h: 8, bits: new Uint8Array(wb * 8) };
-  const pad = 2;
+  const pad = opts?.pad ?? 2;
   const y0 = Math.max(0, top - pad), y1 = Math.min(H, bottom + 1 + pad);
   return { w: W, h: y1 - y0, bits: full.slice(y0 * wb, y1 * wb) };
 };

@@ -63,7 +63,7 @@ export function ProductTile({ product, big }: { product: CartProduct; big?: bool
 }
 
 /** One tile for all sizes of an item: shows the price range; tap opens the size picker. */
-function SizeGroupTile({ group, members }: { group: string; members: CartProduct[] }) {
+export function SizeGroupTile({ group, members, big }: { group: string; members: CartProduct[]; big?: boolean }) {
   const tr = useTr();
   const inCartQty = useCartStore((s) => s.lines.filter((l) => members.some((m) => m.id === l.product.id)).reduce((a, l) => a + l.quantity, 0));
   const { soldOut, pickSize, openItem, stallOf, colorOf } = usePosActions();
@@ -82,6 +82,7 @@ function SizeGroupTile({ group, members }: { group: string; members: CartProduct
       out={allOut}
       badge={tr("{n} sizes", { n: members.length })}
       stall={stallOf?.(members[0]) ?? null}
+      big={big}
       onTap={() => pickSize(group, members)}
       onMenu={() => openItem(members[0])}
     />
