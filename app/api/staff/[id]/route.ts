@@ -5,6 +5,7 @@ import { requireSession, UnauthenticatedError } from "@/lib/auth";
 import { assertPermission, PermissionError } from "@/lib/permissions";
 import bcrypt from "bcryptjs";
 import { clearFailedLogins } from "@/lib/auth/security";
+import { changeLoginMobile, maskedMobile } from "@/lib/auth/changeMobile";
 import { ensureKitchenRole } from "@/lib/db/ensureKitchenRole";
 import { checkPlanLimit, PlanRestrictionError, planErrorResponse } from "@/lib/subscription/service";
 
@@ -13,6 +14,8 @@ const updateSchema = z.object({
   status: z.enum(["ACTIVE", "DISABLED"]).optional(),
   /** Owner/manager sets a new password for this staff member (e.g. they forgot it). */
   password: z.string().min(6).max(100).optional(),
+  /** Owner/manager changes the mobile number this staff member logs in with. */
+  mobile: z.string().min(10).max(20).optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +29,26 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const target = await prisma.staff.findFirst({ where: { id, businessId: session.businessId }, include: { user: { select: { id: true, email: true, phone: true } } } });
     if (!target) return NextResponse.json({ error: "Staff member not found" }, { status: 404 });
+
+    // Login number change: never another owner's (they change it themselves in Profile).
+    if (parsed.data.mobile) {
+      if (target.role === "OWNER" && target.id !== session.staffId) {
+        return NextResponse.json({ error: "Only that owner can change their own number." }, { status: 403 });
+      }
+      const r = await changeLoginMobile(target.user.id, parsed.data.mobile);
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+      await prisma.auditLog.create({
+        data: {
+          businessId: session.businessId,
+          staffId: session.staffId,
+          action: "STAFF_MOBILE_CHANGED",
+          entity: "Staff",
+          entityId: target.id,
+          metadata: { from: maskedMobile(target.user.phone), to: maskedMobile(r.phone) },
+        },
+      });
+      if (!parsed.data.role && !parsed.data.status && !parsed.data.password) return NextResponse.json({ ok: true, mobile: r.phone.replace(/^\+91/, "") });
+    }
 
     // Password reset: never another owner's (only your own).
     if (parsed.data.password) {

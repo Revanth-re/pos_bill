@@ -57,6 +57,7 @@ export function StaffScreen({
   const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetFor, setResetFor] = useState<StaffRow | null>(null);
+  const [mobileFor, setMobileFor] = useState<StaffRow | null>(null);
 
   async function updateRole(id: string, role: Role) {
     setError(null);
@@ -176,18 +177,30 @@ export function StaffScreen({
               )}
             </div>
             {(s.role !== "OWNER" || s.id === currentStaffId) && (
-              <button
-                onClick={() => setResetFor(s)}
-                className="mt-2 min-h-10 rounded-xl border border-border text-sm font-semibold text-ink-soft hover:bg-paper"
-              >
-                {s.id === currentStaffId ? "Change my password" : "Reset password"}
-              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setResetFor(s)}
+                  className="min-h-10 rounded-xl border border-border text-sm font-semibold text-ink-soft hover:bg-paper"
+                >
+                  {s.id === currentStaffId ? "Change my password" : "Reset password"}
+                </button>
+                {s.id === currentStaffId ? (
+                  <Link href="/profile" className="flex min-h-10 items-center justify-center rounded-xl border border-border text-sm font-semibold text-ink-soft hover:bg-paper">
+                    Change my number
+                  </Link>
+                ) : (
+                  <button onClick={() => setMobileFor(s)} className="min-h-10 rounded-xl border border-border text-sm font-semibold text-ink-soft hover:bg-paper">
+                    Change number
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ))}
       </div>
 
       {resetFor && <ResetPasswordSheet staff={resetFor} onClose={() => setResetFor(null)} />}
+      {mobileFor && <ChangeMobileSheet staff={mobileFor} onClose={() => setMobileFor(null)} onSaved={(m) => setStaff((list) => list.map((x) => (x.id === mobileFor.id ? { ...x, email: m } : x)))} />}
 
       <Link href="/performance" className="card flex items-center justify-between gap-3 p-4 transition-shadow hover:shadow-md">
         <div>
@@ -314,6 +327,41 @@ function AddStaffSheet({
             {submitting ? "Adding…" : "Add Staff Member"}
           </Button>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/** Owner/manager changes the mobile number a staff member logs in with. */
+function ChangeMobileSheet({ staff, onClose, onSaved }: { staff: StaffRow; onClose: () => void; onSaved: (mobile: string) => void }) {
+  const [mobile, setMobile] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function save() {
+    setSaving(true);
+    setErr(null);
+    const res = await fetch(`/api/staff/${staff.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mobile }) }).catch(() => null);
+    const data = (await res?.json().catch(() => ({}))) as { error?: string; mobile?: string } | undefined;
+    setSaving(false);
+    if (!res?.ok) return setErr(data?.error ?? "Couldn't change the number.");
+    toast.success(`${staff.name} logs in with ${data?.mobile ?? mobile} now`);
+    if (data?.mobile) onSaved(data.mobile);
+    onClose();
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-3xl">
+        <p className="text-lg font-extrabold text-ink">New mobile number for {staff.name}</p>
+        <p className="mt-1 text-sm text-muted">Now: {staff.email || "none"}. Their old number stops working for login.</p>
+        <div className="mt-4" style={{ display: "flex" }}>
+          <span className="flex items-center rounded-l-xl border border-r-0 border-border bg-paper px-3 font-semibold text-ink-soft">+91</span>
+          <input type="tel" inputMode="numeric" maxLength={14} className="field" style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }} value={mobile} onChange={(e) => setMobile(e.target.value)} placeholder="98765 43210" />
+        </div>
+        {err && <p className="mt-2 text-sm font-medium text-danger">{err}</p>}
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button onClick={() => void save()} loading={saving} disabled={mobile.replace(/\D/g, "").length < 10}>Save</Button>
+        </div>
       </div>
     </div>
   );

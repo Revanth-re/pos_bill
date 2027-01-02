@@ -5,10 +5,11 @@ import { DeleteAccountCard } from "./DeleteAccountCard";
 import { InstallAppCard } from "@/components/dashboard/InstallAppCard";
 import { HideWhenInstalled } from "@/components/pwa/HideWhenInstalled";
 import { T } from "@/components/i18n/T";
-import { User, Building2, ShieldCheck, Mail, Phone } from "lucide-react";
+import { User, Building2, ShieldCheck, Mail } from "lucide-react";
 import { shownEmail } from "@/lib/auth/identity";
 import { AddEmailCard } from "./AddEmailCard";
 import { ChangePasswordCard } from "./ChangePasswordCard";
+import { MobileRow } from "./MobileRow";
 
 export default async function ProfilePage() {
   const session = await requireSession();
@@ -45,7 +46,7 @@ export default async function ProfilePage() {
       <div className="rounded-2xl border border-border bg-surface divide-y divide-border shadow-sm overflow-hidden">
         <InfoRow icon={Building2} label="Business" value={business.name} />
         <InfoRow icon={ShieldCheck} label="Role" value={roleLabel} />
-        <InfoRow icon={Phone} label="Mobile (login)" value={mobile || "—"} />
+        <MobileRow mobile={mobile} />
         <InfoRow icon={Mail} label="Email" value={email || "Not added"} />
         <InfoRow icon={User} label="Staff ID" value={session.staffId} mono />
       </div>

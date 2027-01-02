@@ -2,7 +2,7 @@ import { SUBSCRIPTIONS_ON } from "@/lib/subscription/flag";
 import { trPhrase } from "@/lib/i18n/phrases";
 import type { LanguageCode } from "@/lib/i18n/translations";
 import Link from "next/link";
-import { Crown, Activity, ChefHat, Store, HandCoins, ShoppingBag, Clock, Trophy, Users, Wallet, Utensils, BarChart3, Lock, UserCog, Settings, User, Printer, Percent, Star, FileText, Languages, MonitorSmartphone, LayoutGrid } from "lucide-react";
+import { Crown, Activity, ChefHat, Store, HandCoins, ShoppingBag, Clock, Trophy, Users, Wallet, Utensils, BarChart3, Lock, UserCog, Settings, User, Printer, Percent, Star, FileText, Languages, MonitorSmartphone, LayoutGrid, ShieldCheck } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getStalls } from "@/lib/stalls/server";
 import { normalizeTopItems, allTopIds } from "@/lib/pos/topItems";
@@ -13,6 +13,7 @@ import { requireSession } from "@/lib/auth";
 import { can, type Permission } from "@/lib/permissions";
 import { isBilloAdmin } from "@/lib/admin";
 import { getShellBusiness } from "@/lib/data/business";
+import { getAcceptance } from "@/lib/legal/privacyAcceptance";
 
 type Item = { href: string; label: string; icon: typeof Users; permission?: Permission; status?: string; tone?: "ok" | "warn" | "plain" };
 
@@ -45,6 +46,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/outlets", label: "Outlets", icon: Store },
       { href: "/settings", label: "All settings", icon: Settings, permission: "settings.manage" },
       { href: "/profile", label: "Profile", icon: User },
+      { href: "/privacy-policy", label: "Privacy & data policy", icon: ShieldCheck },
       { href: "/subscription", label: "My plan", icon: Crown, permission: "settings.manage" },
     ],
   },
@@ -63,6 +65,10 @@ export default async function MorePage() {
     const at = groups.findIndex((g) => g.title === "Team & shop");
     groups.splice(at === -1 ? groups.length : at, 0, shop);
   }
+  // Privacy card: "Accepted" once this login accepted the current policy.
+  const accepted = await getAcceptance(session.businessId, session.staffId).catch(() => null);
+  for (const g of groups)
+    g.items = g.items.map((it) => (it.href === "/privacy-policy" ? { ...it, status: trPhrase(accepted ? "Accepted" : "Please read", lang), tone: accepted ? "ok" : "warn" } : it));
   if (isBilloAdmin(session.email)) groups.unshift({ title: "Billo team", items: [{ href: "/admin", label: "Admin panel", icon: Activity }] });
 
   return (

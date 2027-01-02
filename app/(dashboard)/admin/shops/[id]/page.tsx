@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shopAcceptance } from "@/lib/legal/privacyAcceptance";
 import { shownEmail } from "@/lib/auth/identity";
 import { notFound } from "next/navigation";
 import { Phone, Mail, MessageCircle, Crown, IndianRupee, ReceiptText, CalendarCheck, Wallet, Users, Ban } from "lucide-react";
@@ -110,6 +111,7 @@ export default async function AdminShopPage({ params, searchParams }: { params: 
   const allBills = allTime._count._all;
   const payTotal = pay30.reduce((a, p) => a + Number(p._sum.amount ?? 0), 0);
   const owner = shop.staff.find((s) => s.role === "OWNER")?.user;
+  const privacy = await shopAcceptance(shop.id).catch(() => null);
   const phone = (shop.phone ?? owner?.phone ?? "").replace(/\D/g, "");
   const waPhone = phone.length === 10 ? `91${phone}` : phone;
   const fmt = (d?: Date | null, time = true) =>
@@ -137,6 +139,8 @@ export default async function AdminShopPage({ params, searchParams }: { params: 
           </p>
           <p>
             {owner ? <>Owner <b style={{ color: "var(--a-ink)" }}>{owner.name}</b>{shownEmail(owner.email) ? ` · ${owner.email}` : ""}{owner.phone ? ` · ${owner.phone}` : ""}</> : "No owner"}
+            {" · "}
+            {privacy ? <>Privacy policy accepted {fmt(privacy.at, false)}{privacy.name ? ` by ${privacy.name}` : ""}</> : <>Privacy policy not accepted</>}
           </p>
           <div className="adm-hero-badges">
             {row && <Badge tone={STAGE_TONE[row.stage]} dot>{row.stage}</Badge>}
